@@ -13,7 +13,7 @@
     "test:fuzz": "tsx tests/runner.ts --fuzz",
     "bench": "tsx scripts/run-benchmarks.ts",
     "audit:emdash": "tsx scripts/audit-em-dash.ts",
-    "cli": "tsx packages/cli/src/index.ts",
+    "cli": "node --import tsx packages/cli/src/bin.ts",
     "serve": "tsx packages/server/src/index.ts",
     "verify": "npm run audit:emdash && npm run typecheck && npm run test"
   },
