@@ -5,6 +5,7 @@
  */
 
 import * as fs from "node:fs";
+import { TrellisError } from "@trellis/core";
 import { runEvalCommand } from "./commands/eval.js";
 import { runConvertCommand } from "./commands/convert.js";
 import { runAuditCommand } from "./commands/audit.js";
@@ -47,6 +48,7 @@ async function main(): Promise<void> {
 
     const res = runEvalCommand({ formula, json: isJson, time: isTime });
     console.log(res.formattedOutput);
+    if (res.value instanceof TrellisError) process.exitCode = 1;
     return;
   }
 
