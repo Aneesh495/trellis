@@ -1,5 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import * as os from "node:os";
+import { spawnSync } from "node:child_process";
 import { describe, it, assert, assertEqual } from "./framework.js";
 import {
   runEvalCommand,
@@ -61,6 +63,22 @@ describe("TrellisCLI: Convert Command", () => {
 });
 
 describe("TrellisCLI: Audit Command", () => {
+  it("counts separate fields in a tab-separated workbook", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-tsv-audit-"));
+    try {
+      const file = path.join(tmp, "Book.TSV");
+      fs.writeFileSync(file, "Name\tQuantity\nPencils\t3\n");
+      const result = spawnSync(
+        process.execPath, ["--import", "tsx", "packages/cli/src/bin.ts", "audit", file],
+        { encoding: "utf8", timeout: 10000 }
+      );
+      assertEqual(result.status, 0);
+      assert(/Total Cells:\s+4/.test(result.stdout), result.stdout);
+    } finally {
+      fs.rmSync(tmp, { force: true, recursive: true });
+    }
+  });
+
   it("should pass clean models and detect circular dependencies", () => {
     const engineClean = new TrellisEngine();
     engineClean.setCell("Sheet1", "A1", "10");
