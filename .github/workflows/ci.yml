@@ -46,10 +46,17 @@ jobs:
           make clean
           make test
 
-      - name: Run Python SDK Test Suite
+      - name: Build and test the installed Python SDK
         run: |
-          cd python
-          python3 -m unittest discover -s tests
+          cmp LICENSE python/LICENSE
+          python3 -m pip install build
+          python3 -m build --outdir "$RUNNER_TEMP/trellis-dist" python
+          python3 -m venv "$RUNNER_TEMP/trellis-sdk"
+          sdk_python="$RUNNER_TEMP/trellis-sdk/bin/python"
+          "$sdk_python" -m pip install --no-deps "$RUNNER_TEMP"/trellis-dist/*.whl
+          "$sdk_python" python/tests/check_install.py
+          cd "$RUNNER_TEMP"
+          "$sdk_python" -m unittest discover -s "$GITHUB_WORKSPACE/python/tests"
 
       - name: Execute Subsystem Microbenchmarks
         run: npm run bench
