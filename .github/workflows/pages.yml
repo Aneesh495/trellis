@@ -39,6 +39,11 @@ jobs:
           npx --yes esbuild@0.25.12 web/src/app.ts --bundle --format=esm --platform=browser --outfile=_site/app.bundle.js
           cp web/index.html web/styles.css _site/
           sed -i 's|src="src/app.js"|src="app.bundle.js"|' _site/index.html
+      - name: Verify active-sheet behavior in Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright@1.65.2
+          npx playwright install chromium --only-shell
+          node tests/studio-sheet.cjs
       - name: Name artifact for this build attempt
         id: artifact
         run: echo "name=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"

@@ -102,11 +102,13 @@ export class TrellisStudioApp {
     this.setupExportButtons();
 
     this.resizeCanvas();
+    this.syncFormulaBar();
     this.render();
   }
 
   public switchSheet(sheetName: string): void {
     this.activeSheetName = sheetName;
+    this.sheetTabs.setActiveSheet(sheetName);
     this.selection.selectCell(0, 0);
     this.syncFormulaBar();
     this.render();
