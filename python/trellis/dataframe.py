@@ -9,7 +9,8 @@ from .models import Sheet, Workbook
 def to_column_dict(sheet: Sheet, header_row: int = 0) -> Dict[str, List[Any]]:
     """
     Extracts sheet grid into a column-oriented dictionary representation.
-    Row at header_row provides column names.
+    Row at header_row provides column names. Duplicate names raise ValueError
+    because a dictionary cannot preserve both columns.
     """
     max_r, max_c = sheet.get_bounds()
     if not sheet.cells or max_r < header_row:
@@ -17,9 +18,13 @@ def to_column_dict(sheet: Sheet, header_row: int = 0) -> Dict[str, List[Any]]:
 
     # Extract headers
     headers: List[str] = []
+    seen = set()
     for c in range(max_c + 1):
         cell = sheet.get_cell(header_row, c)
         header_name = str(cell.value) if cell and cell.value is not None else f"Column_{c}"
+        if header_name in seen:
+            raise ValueError(f"Duplicate column header {header_name!r}; rename the headers before exporting.")
+        seen.add(header_name)
         headers.append(header_name)
 
     # Extract data rows

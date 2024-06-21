@@ -31,6 +31,21 @@ class TestDataFrameInterop(unittest.TestCase):
         self.assertEqual(recovered["Price"], [180.5, 330.0, 135.2])
         self.assertEqual(recovered["Volume"], [10000, 25000, 15000])
 
+    def test_export_rejects_headers_that_would_merge_columns(self):
+        for left, right in (("Amount", "Amount"), ("Column_1", None), (1, "1")):
+            with self.subTest(left=left, right=right):
+                sheet = Sheet("Ledger")
+                sheet.set_cell(0, 0, raw=str(left), value=left)
+                if right is not None:
+                    sheet.set_cell(0, 1, raw=str(right), value=right)
+                sheet.set_cell(1, 0, raw="10", value=10)
+                sheet.set_cell(1, 1, raw="20", value=20)
+
+                with self.assertRaisesRegex(ValueError, "Duplicate column header"):
+                    to_column_dict(sheet)
+                with self.assertRaisesRegex(ValueError, "Duplicate column header"):
+                    to_dataframe(sheet, library="dict")
+
     def test_dataframe_fallback(self):
         records = {"ColA": [1, 2], "ColB": [3, 4]}
         sheet = from_dataframe(records)
