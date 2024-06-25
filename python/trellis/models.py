@@ -6,6 +6,9 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Any, Tuple
 
 
+_USE_RAW = object()
+
+
 @dataclass(frozen=True)
 class CellCoord:
     row: int
@@ -38,11 +41,12 @@ class Sheet:
     def get_cell(self, row: int, col: int) -> Optional[Cell]:
         return self.cells.get((row, col))
 
-    def set_cell(self, row: int, col: int, raw: str, value: Any = None, formula: Optional[str] = None) -> Cell:
+    def set_cell(self, row: int, col: int, raw: str, value: Any = _USE_RAW, formula: Optional[str] = None) -> Cell:
+        """Use raw text when no value is supplied; preserve an explicit None."""
         cell = Cell(
             coord=CellCoord(row=row, col=col, sheet=self.name),
             raw=raw,
-            value=value if value is not None else raw,
+            value=raw if value is _USE_RAW else value,
             formula=formula
         )
         self.cells[(row, col)] = cell
