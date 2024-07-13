@@ -5,6 +5,54 @@
 import { FunctionRegistry, flattenAllArgs } from "./registry.js";
 import { TMatrix, TrellisError, coerceToString, coerceToNumber, PrimitiveValue } from "@trellis/core";
 
+/**
+ * Case-insensitive SEARCH matching. The pattern supports the wildcards "?"
+ * (any single character) and "*" (any sequence, including empty). A tilde
+ * escapes the next character, so "~?", "~*" and "~~" match the literal
+ * characters. Both inputs are expected in upper case. Returns the index of
+ * the earliest match at or after from, or -1.
+ */
+function wildcardSearch(pattern: string, text: string, from: number): number {
+  type Part = { kind: "char"; ch: string } | { kind: "any" } | { kind: "star" };
+  const parts: Part[] = [];
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i]!;
+    if (ch === "~" && i + 1 < pattern.length) {
+      parts.push({ kind: "char", ch: pattern[++i]! });
+    } else if (ch === "?") {
+      parts.push({ kind: "any" });
+    } else if (ch === "*") {
+      if (parts.length === 0 || parts[parts.length - 1]!.kind !== "star") parts.push({ kind: "star" });
+    } else {
+      parts.push({ kind: "char", ch });
+    }
+  }
+
+  const matchAt = (pos: number, pi: number): boolean => {
+    while (pi < parts.length) {
+      const part = parts[pi]!;
+      if (part.kind === "star") {
+        if (pi === parts.length - 1) return true;
+        for (let k = pos; k <= text.length; k++) {
+          if (matchAt(k, pi + 1)) return true;
+        }
+        return false;
+      }
+      if (pos >= text.length) return false;
+      if (part.kind === "char" && text[pos] !== part.ch) return false;
+      pos++;
+      pi++;
+    }
+    return true;
+  };
+
+  for (let s = from; s <= text.length; s++) {
+    if (matchAt(s, 0)) return s;
+  }
+  return -1;
+}
+
+
 export function registerTextFunctions(reg: FunctionRegistry): void {
   // CONCAT
   reg.register({
@@ -146,7 +194,8 @@ export function registerTextFunctions(reg: FunctionRegistry): void {
       const start = args.length > 2 ? Math.trunc(coerceToNumber(args[2]!)) : 1;
       if (start < 1 || start > withinText.length + 1) throw TrellisError.valueError();
 
-      const idx = withinText.indexOf(findText, start - 1);
+      if (findText.length === 0) throw TrellisError.valueError("SEARCH substring not found");
+      const idx = wildcardSearch(findText, withinText, start - 1);
       if (idx === -1) throw TrellisError.valueError("SEARCH substring not found");
       return idx + 1;
     }
