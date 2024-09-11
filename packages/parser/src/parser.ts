@@ -33,7 +33,14 @@ export class Parser {
     const lexer = new Lexer(input);
     const tokens = lexer.tokenize();
     const parser = new Parser(tokens);
-    return parser.parseExpression(0);
+    const ast = parser.parseExpression(0);
+    if (!parser.atEnd()) {
+      const extra = parser.currentToken();
+      throw TrellisError.valueError(
+        "Unexpected token '" + extra.raw + "' after the end of the formula at line " + extra.line + ", col " + extra.col
+      );
+    }
+    return ast;
   }
 
   /**
@@ -444,6 +451,14 @@ export class Parser {
   private advance(): Token {
     if (!this.isAtEnd()) this.current++;
     return this.previous();
+  }
+
+  public atEnd(): boolean {
+    return this.isAtEnd();
+  }
+
+  public currentToken(): Token {
+    return this.peek();
   }
 
   private isAtEnd(): boolean {
