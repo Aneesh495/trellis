@@ -5,6 +5,14 @@
 import { FunctionRegistry, flattenNumericArgs } from "./registry.js";
 import { CellValue, PrimitiveValue, TMatrix, TrellisError, coerceToNumber, compareValues } from "@trellis/core";
 
+/** Multiplies x by 10**d using decimal exponent notation, avoiding x * 10**d rounding. */
+function shiftDecimal(x: number, d: number): number {
+  if (x === 0) return 0;
+  const [coeff, exp] = x.toExponential().split("e");
+  return Number(coeff + "e" + (Number(exp) + d));
+}
+
+
 export function registerMathFunctions(reg: FunctionRegistry): void {
   // SUM
   reg.register({
@@ -61,8 +69,15 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const num = coerceToNumber(args[0]!);
       const digits = Math.trunc(coerceToNumber(args[1]!));
-      const factor = Math.pow(10, digits);
-      return Math.round(num * factor) / factor;
+      if (!Number.isFinite(num)) return num;
+      // Shift the decimal point through the exponent so values such as 1.005
+      // are not pushed below the halfway point by binary floating point, and
+      // round halves away from zero (Math.round rounds them toward +Infinity).
+      const sign = num < 0 ? -1 : 1;
+      const shifted = shiftDecimal(Math.abs(num), digits);
+      const rounded = Math.floor(shifted + 0.5);
+      const result = sign * shiftDecimal(rounded, -digits);
+      return result === 0 ? 0 : result;
     }
   });
 
