@@ -83,7 +83,9 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       let count = 0;
       for (const v of flattenAllArgs(args)) {
-        if (v !== null && v !== undefined && v !== "") {
+        // A cell holding the empty string is not blank: COUNTA counts it, and so
+        // does a "" argument. Only a missing value is skipped.
+        if (v !== null && v !== undefined) {
           count++;
         }
       }
