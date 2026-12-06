@@ -15,13 +15,14 @@ export function vectorSum(column: Column, startRow: number, endRow: number): num
 
   for (let cIdx = startChunkIdx; cIdx <= endChunkIdx; cIdx++) {
     const chunk = column.getChunk(cIdx);
-    if (!chunk) continue;
+    // Dictionary zone maps summarize encoded IDs, not numeric cells.
+    if (!chunk || chunk.type === "DICTIONARY") continue;
 
     const chunkStartRow = cIdx * CHUNK_SIZE;
     const chunkEndRow = chunkStartRow + CHUNK_SIZE - 1;
 
     // Fast path: Chunk is entirely encompassed within [startRow..endRow]
-    if (chunkStartRow >= startRow && chunkEndRow <= endRow) {
+    if (chunk.type === "FLOAT64" && chunkStartRow >= startRow && chunkEndRow <= endRow) {
       sum += chunk.zoneMap.sum;
       continue;
     }
@@ -62,12 +63,12 @@ export function vectorMin(column: Column, startRow: number, endRow: number): num
 
   for (let cIdx = startChunkIdx; cIdx <= endChunkIdx; cIdx++) {
     const chunk = column.getChunk(cIdx);
-    if (!chunk) continue;
+    if (!chunk || chunk.type === "DICTIONARY") continue;
 
     const chunkStartRow = cIdx * CHUNK_SIZE;
     const chunkEndRow = chunkStartRow + CHUNK_SIZE - 1;
 
-    if (chunkStartRow >= startRow && chunkEndRow <= endRow) {
+    if (chunk.type === "FLOAT64" && chunkStartRow >= startRow && chunkEndRow <= endRow) {
       if (chunk.zoneMap.count > 0 && chunk.zoneMap.min < min) {
         min = chunk.zoneMap.min;
       }
@@ -98,12 +99,12 @@ export function vectorMax(column: Column, startRow: number, endRow: number): num
 
   for (let cIdx = startChunkIdx; cIdx <= endChunkIdx; cIdx++) {
     const chunk = column.getChunk(cIdx);
-    if (!chunk) continue;
+    if (!chunk || chunk.type === "DICTIONARY") continue;
 
     const chunkStartRow = cIdx * CHUNK_SIZE;
     const chunkEndRow = chunkStartRow + CHUNK_SIZE - 1;
 
-    if (chunkStartRow >= startRow && chunkEndRow <= endRow) {
+    if (chunk.type === "FLOAT64" && chunkStartRow >= startRow && chunkEndRow <= endRow) {
       if (chunk.zoneMap.count > 0 && chunk.zoneMap.max > max) {
         max = chunk.zoneMap.max;
       }
@@ -136,12 +137,12 @@ export function vectorMean(column: Column, startRow: number, endRow: number): nu
 
   for (let cIdx = startChunkIdx; cIdx <= endChunkIdx; cIdx++) {
     const chunk = column.getChunk(cIdx);
-    if (!chunk) continue;
+    if (!chunk || chunk.type === "DICTIONARY") continue;
 
     const chunkStartRow = cIdx * CHUNK_SIZE;
     const chunkEndRow = chunkStartRow + CHUNK_SIZE - 1;
 
-    if (chunkStartRow >= startRow && chunkEndRow <= endRow) {
+    if (chunk.type === "FLOAT64" && chunkStartRow >= startRow && chunkEndRow <= endRow) {
       count += chunk.zoneMap.count;
       continue;
     }
