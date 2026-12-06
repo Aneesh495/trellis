@@ -91,6 +91,27 @@ describe("Columnar: Typed Chunks", () => {
 });
 
 describe("Columnar: Column and Vectorized Aggregators", () => {
+  it("does not use dictionary codes as numeric values in a fully covered chunk", () => {
+    const col = new Column(0);
+    col.set(0, "red");
+    col.set(1, "blue");
+    col.set(2, "green");
+    assertEqual(vectorSum(col, 0, 1023), 0);
+    assertEqual(vectorMean(col, 0, 1023), 0);
+    assertEqual(vectorMin(col, 0, 1023), Infinity);
+    assertEqual(vectorMax(col, 0, 1023), -Infinity);
+  });
+
+  it("uses the same mean for full and partial ranges in mixed chunks", () => {
+    const col = new Column(0);
+    col.set(0, 12);
+    col.set(1, "label");
+    col.set(2, 6);
+    assertEqual(vectorMean(col, 0, 2), 9);
+    assertEqual(vectorMean(col, 0, 1023), 9);
+    assertEqual(vectorSum(col, 0, 1023), 18);
+  });
+
   it("aggregates large columnar ranges across chunks utilizing zone maps", () => {
     const col = new Column(0);
     const N = 4096; // 4 full 1024-cell chunks
