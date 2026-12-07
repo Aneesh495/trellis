@@ -24,7 +24,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install Node Dependencies
-        run: npm ci || npm install
+        run: npm ci
 
       - name: Zero-Defect Em Dash and En Dash Audit
         run: npm run audit:emdash
