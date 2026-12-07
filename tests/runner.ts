@@ -9,6 +9,10 @@ const __dirname = path.dirname(__filename);
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   let filter: string | undefined;
+  let profile: "unit" | "integration" | "fuzz" | undefined;
+  const integrationFiles = new Set([
+    "cli", "client", "concurrency_crdt", "engine", "server", "web"
+  ]);
 
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--filter" && i + 1 < args.length) {
@@ -17,11 +21,11 @@ async function main(): Promise<void> {
     } else if (args[i]?.startsWith("--filter=")) {
       filter = args[i].substring(9);
     } else if (args[i] === "--unit") {
-      filter = "unit";
+      profile = "unit";
     } else if (args[i] === "--integration") {
-      filter = "integration";
+      profile = "integration";
     } else if (args[i] === "--fuzz") {
-      filter = "fuzz";
+      profile = "fuzz";
     }
   }
 
@@ -34,7 +38,9 @@ async function main(): Promise<void> {
       if (entry.isDirectory()) {
         discoverTestFiles(fullPath);
       } else if (entry.isFile() && (entry.name.endsWith(".test.ts") || entry.name.endsWith(".test.js"))) {
-        testFiles.push(fullPath);
+        const name = entry.name.replace(/\.test\.[tj]s$/, "");
+        const group = name.startsWith("fuzz_") ? "fuzz" : integrationFiles.has(name) ? "integration" : "unit";
+        if (!profile || group === profile) testFiles.push(fullPath);
       }
     }
   }
@@ -43,8 +49,7 @@ async function main(): Promise<void> {
   testFiles.sort();
 
   if (testFiles.length === 0) {
-    console.log("No test files found in tests directory.");
-    return;
+    throw new Error(`No test files found for ${profile ?? "all"} tests.`);
   }
 
   console.log(`\x1b[1m\x1b[35m=== Trellis Verification Harness ===\x1b[0m`);
@@ -64,6 +69,9 @@ async function main(): Promise<void> {
   console.log(`Duration:     ${stats.durationMs} ms`);
   console.log(`\x1b[1m========================================\x1b[0m`);
 
+  if (stats.total === 0) {
+    throw new Error(`No tests matched filter: ${filter ?? "(none)"}`);
+  }
   if (stats.failed > 0) {
     process.exit(1);
   }
