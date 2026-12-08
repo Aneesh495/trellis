@@ -29,6 +29,11 @@ jobs:
       - name: Zero-Defect Em Dash and En Dash Audit
         run: npm run audit:emdash
 
+      - name: Exercise the npm CLI entry point
+        run: |
+          test "$(npm run --silent cli -- --version)" = "trellis v1.0.0"
+          test "$(npm run --silent cli -- eval '=2+3')" = "5"
+
       - name: TypeScript Static Typecheck
         run: npm run typecheck
 
