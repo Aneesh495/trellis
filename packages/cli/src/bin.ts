@@ -5,6 +5,7 @@
  */
 
 import * as fs from "node:fs";
+import * as path from "node:path";
 import { TrellisError } from "@trellis/core";
 import { runEvalCommand } from "./commands/eval.js";
 import { runConvertCommand } from "./commands/convert.js";
@@ -80,15 +81,17 @@ async function main(): Promise<void> {
         console.error(`Error: File not found: ${filepath}`);
         process.exit(1);
       }
+      const ext = path.extname(filepath).toLowerCase();
       let wb: Workbook;
-      if (filepath.endsWith(".trellis")) {
+      if (ext === ".trellis") {
         const bytes = fs.readFileSync(filepath);
         wb = BinaryCodec.deserialize(new Uint8Array(bytes));
-      } else if (filepath.endsWith(".json")) {
+      } else if (ext === ".json") {
         wb = JsonCodec.deserialize(fs.readFileSync(filepath, "utf8"));
       } else {
         wb = new Workbook("Sheet1");
-        CsvCodec.deserialize(fs.readFileSync(filepath, "utf8"), wb.activeSheet);
+        const delimiter = ext === ".tsv" ? "\t" : ",";
+        CsvCodec.deserialize(fs.readFileSync(filepath, "utf8"), wb.activeSheet, delimiter);
       }
       engine = new TrellisEngine(wb);
     } else {
