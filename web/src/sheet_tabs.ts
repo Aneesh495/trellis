@@ -38,12 +38,12 @@ export class SheetTabsController {
 
     for (const sheet of engine.workbook.sheets) {
       const btn = document.createElement("button");
-      btn.className = `sheet-tab ${sheet.name === activeSheetName ? "active" : ""}`;
+      btn.className = "sheet-tab";
       btn.textContent = sheet.name;
       btn.dataset.sheet = sheet.name;
 
       btn.addEventListener("click", () => {
-        this.renderTabs(engine, sheet.name);
+        this.setActiveSheet(sheet.name);
         if (this.onSheetChangeCallback) {
           this.onSheetChangeCallback(sheet.name);
         }
@@ -51,5 +51,12 @@ export class SheetTabsController {
 
       this.container.appendChild(btn);
     }
+    this.setActiveSheet(activeSheetName);
+  }
+
+  public setActiveSheet(sheetName: string): void {
+    this.container?.querySelectorAll<HTMLButtonElement>(".sheet-tab").forEach((button) => {
+      button.classList.toggle("active", button.dataset.sheet === sheetName);
+    });
   }
 }
