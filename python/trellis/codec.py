@@ -90,7 +90,7 @@ class BinaryCodec:
                     row=c_data["r"],
                     col=c_data["c"],
                     raw=c_data.get("raw", ""),
-                    value=c_data.get("val"),
+                    value=c_data.get("val", c_data.get("raw", "")),
                     formula=c_data.get("f")
                 )
             workbook.sheets.append(sheet)
