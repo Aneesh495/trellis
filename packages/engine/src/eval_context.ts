@@ -152,8 +152,16 @@ export class WorkbookEvaluationContext implements EvaluationContext {
     }
 
     if (args.length < meta.minArgs || (meta.maxArgs >= 0 && args.length > meta.maxArgs)) {
+      let expected: string;
+      if (meta.maxArgs < 0) {
+        expected = `at least ${meta.minArgs}`;
+      } else if (meta.maxArgs === meta.minArgs) {
+        expected = `exactly ${meta.minArgs}`;
+      } else {
+        expected = `between ${meta.minArgs} and ${meta.maxArgs}`;
+      }
       return TrellisError.valueError(
-        `Function ${upper} expects between ${meta.minArgs} and ${meta.maxArgs} arguments, received ${args.length}`
+        `Function ${upper} expects ${expected} argument(s), received ${args.length}`
       );
     }
 
