@@ -3,7 +3,7 @@ Unit tests for DataFrame interop and column dictionary conversions.
 """
 
 import unittest
-from trellis import Sheet, to_column_dict, from_column_dict, to_dataframe, from_dataframe
+from trellis import BinaryCodec, Sheet, Workbook, to_column_dict, from_column_dict, to_dataframe, from_dataframe
 
 
 class TestDataFrameInterop(unittest.TestCase):
@@ -45,6 +45,21 @@ class TestDataFrameInterop(unittest.TestCase):
                     to_column_dict(sheet)
                 with self.assertRaisesRegex(ValueError, "Duplicate column header"):
                     to_dataframe(sheet, library="dict")
+
+    def test_roundtrip_preserves_explicit_missing_values(self):
+        data = {"Note": [None, "", False, 0, None], "Count": [1, 2, 3, 4, None]}
+        sheet = from_column_dict(data, "Ledger")
+        self.assertEqual(to_column_dict(sheet), data)
+        self.assertEqual(sheet.get_cell(1, 0).raw, "")
+
+        workbook = Workbook()
+        workbook.sheets = [sheet]
+        loaded = BinaryCodec.deserialize(BinaryCodec.serialize(workbook))
+        self.assertEqual(to_column_dict(loaded.active_sheet), data)
+
+        raw_only = Sheet("Raw")
+        self.assertEqual(raw_only.set_cell(0, 0, "display").value, "display")
+        self.assertIsNone(raw_only.set_cell(0, 1, "display", value=None).value)
 
     def test_dataframe_fallback(self):
         records = {"ColA": [1, 2], "ColB": [3, 4]}
