@@ -40,12 +40,22 @@ def to_column_dict(sheet: Sheet, header_row: int = 0) -> Dict[str, List[Any]]:
     return data
 
 
+def _validate_column_names(labels) -> None:
+    seen = set()
+    for label in labels:
+        name = str(label)
+        if name in seen:
+            raise ValueError(f"Duplicate column header {name!r}; rename the headers before importing.")
+        seen.add(name)
+
+
 def from_column_dict(data: Dict[str, List[Any]], sheet_name: str = "Sheet1") -> Sheet:
     """
     Constructs a Sheet from a column-oriented dictionary.
     """
     sheet = Sheet(sheet_name)
     headers = list(data.keys())
+    _validate_column_names(headers)
 
     # Write headers at row 0
     for c, h in enumerate(headers):
@@ -87,6 +97,10 @@ def from_dataframe(df: Any, sheet_name: str = "Sheet1") -> Sheet:
     """
     Converts a Pandas DataFrame, Polars DataFrame, or dict into a Trellis Sheet.
     """
+    # Validate labels before a DataFrame converts them to dictionary keys.
+    if hasattr(df, "columns") and hasattr(df, "to_dict"):
+        _validate_column_names(df.columns)
+
     # Check for Pandas DataFrame
     if hasattr(df, "to_dict"):
         try:
