@@ -349,11 +349,24 @@ export class Lexer {
 
     // Check if valid Cell Reference (e.g. A1, $B$5, C$10, $D2)
     if (/^\$?[A-Za-z]+\$?[0-9]+$/.test(raw)) {
+      // A name immediately followed by '(' is a function call, even when it
+      // looks like a cell reference (LOG10, ATAN2, DAYS360).
+      if (!raw.includes("$") && this.nextNonSpaceChar() === "(") {
+        return this.createToken(TokenType.IDENTIFIER, upper, raw, startPos, this.pos, startLine, startCol);
+      }
       return this.createToken(TokenType.CELL_REF, raw, raw, startPos, this.pos, startLine, startCol);
     }
 
     // Standard Identifier (function name or variable)
     return this.createToken(TokenType.IDENTIFIER, upper, raw, startPos, this.pos, startLine, startCol);
+  }
+
+  private nextNonSpaceChar(): string {
+    let i = this.pos;
+    while (i < this.length && (this.input[i] === " " || this.input[i] === "\t" || this.input[i] === "\r" || this.input[i] === "\n")) {
+      i++;
+    }
+    return i < this.length ? this.input[i]! : "";
   }
 
   private skipWhitespace(): void {
