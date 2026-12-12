@@ -174,6 +174,9 @@ export function registerTextFunctions(reg: FunctionRegistry): void {
       const withinText = coerceToString(args[1]!);
       const start = args.length > 2 ? Math.trunc(coerceToNumber(args[2]!)) : 1;
       if (start < 1 || start > withinText.length + 1) throw TrellisError.valueError();
+      // An empty search string has no position. indexOf would report start - 1,
+      // but FIND returns #VALUE! for it, as SEARCH already does.
+      if (findText.length === 0) throw TrellisError.valueError("FIND substring not found");
 
       const idx = withinText.indexOf(findText, start - 1);
       if (idx === -1) throw TrellisError.valueError("FIND substring not found");
