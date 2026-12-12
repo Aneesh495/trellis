@@ -172,15 +172,22 @@ export class TrellisEngine {
   public evaluateFormula(sheetName: string, formulaText: string): CellValue {
     const trimmed = formulaText.trim();
     const formula = trimmed.startsWith("=") ? trimmed : `=${trimmed}`;
-    const ast = Parser.parse(formula);
-    const chunk = BytecodeCompiler.compile(ast);
-    const evalCtx = new WorkbookEvaluationContext(
-      this.workbook,
-      this.spillManager,
-      undefined,
-      sheetName
-    );
-    return VirtualMachine.evaluate(chunk, evalCtx);
+    try {
+      const ast = Parser.parse(formula);
+      const chunk = BytecodeCompiler.compile(ast);
+      const evalCtx = new WorkbookEvaluationContext(
+        this.workbook,
+        this.spillManager,
+        undefined,
+        sheetName
+      );
+      return VirtualMachine.evaluate(chunk, evalCtx);
+    } catch (err) {
+      // Parse failures (syntax errors, references outside the grid) are
+      // formula errors, the same way setCell stores them on a cell.
+      if (err instanceof TrellisError) return err;
+      return TrellisError.valueError(err instanceof Error ? err.message : String(err));
+    }
   }
 
   /**
