@@ -61,6 +61,27 @@ class TestDataFrameInterop(unittest.TestCase):
         self.assertEqual(raw_only.set_cell(0, 0, "display").value, "display")
         self.assertIsNone(raw_only.set_cell(0, 1, "display", value=None).value)
 
+    def test_import_rejects_headers_that_collapse_to_one_name(self):
+        with self.assertRaisesRegex(ValueError, "Duplicate column header"):
+            from_column_dict({1: [10], "1": [20]})
+
+    def test_pandas_import_rejects_duplicate_columns_before_conversion(self):
+        try:
+            import pandas as pd
+        except ImportError:
+            self.skipTest("pandas is not installed")
+
+        for headers in (["Amount", "Amount"], [1, "1"]):
+            with self.subTest(headers=headers):
+                df = pd.DataFrame([[10, 20]], columns=headers)
+                with self.assertRaisesRegex(ValueError, "Duplicate column header"):
+                    from_dataframe(df)
+
+        self.assertEqual(
+            to_column_dict(from_dataframe(pd.DataFrame([[10, 20]], columns=[1, "two"]))),
+            {"1": [10], "two": [20]},
+        )
+
     def test_dataframe_fallback(self):
         records = {"ColA": [1, 2], "ColB": [3, 4]}
         sheet = from_dataframe(records)
