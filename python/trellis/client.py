@@ -12,7 +12,9 @@ class TrellisClient:
     def __init__(self, host: str = "127.0.0.1", port: int = 8080):
         self.host = host
         self.port = port
-        self.base_url = f"http://{host}:{port}"
+        # A URL authority must enclose an IPv6 literal in brackets.
+        authority_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+        self.base_url = f"http://{authority_host}:{port}"
 
     def get_health(self) -> Dict[str, Any]:
         """
