@@ -82,6 +82,38 @@ class TestDataFrameInterop(unittest.TestCase):
             {"1": [10], "two": [20]},
         )
 
+    def test_dataframe_export_preserves_conversion_failure(self):
+        class UnreadableFrame:
+            columns = ["Amount"]
+
+            def to_dict(self, *, orient):
+                raise ValueError("Cannot convert Amount column")
+
+        with self.assertRaisesRegex(ValueError, "Cannot convert Amount column"):
+            from_dataframe(UnreadableFrame())
+
+    def test_dataframe_export_preserves_column_validation(self):
+        class AmbiguousFrame:
+            columns = ["Amount"]
+
+            def to_dict(self, *, orient):
+                return {1: [10], "1": [20]}
+
+        with self.assertRaisesRegex(ValueError, "Duplicate column header"):
+            from_dataframe(AmbiguousFrame())
+
+    def test_polars_style_converter_uses_its_documented_keyword(self):
+        class PolarsStyleFrame:
+            columns = ["Amount"]
+
+            def to_dict(self, *, as_series=True):
+                assert not as_series
+                return {"Amount": [10]}
+
+        self.assertEqual(
+            to_column_dict(from_dataframe(PolarsStyleFrame())), {"Amount": [10]}
+        )
+
     def test_dataframe_fallback(self):
         records = {"ColA": [1, 2], "ColB": [3, 4]}
         sheet = from_dataframe(records)
