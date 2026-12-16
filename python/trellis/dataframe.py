@@ -2,6 +2,7 @@
 Bidirectional DataFrame integration and columnar interop for Pandas, Polars, and dictionary records.
 """
 
+from inspect import signature
 from typing import Dict, List, Any, Union, Optional
 from .models import Sheet, Workbook
 
@@ -97,27 +98,34 @@ def from_dataframe(df: Any, sheet_name: str = "Sheet1") -> Sheet:
     """
     Converts a Pandas DataFrame, Polars DataFrame, or dict into a Trellis Sheet.
     """
-    # Validate labels before a DataFrame converts them to dictionary keys.
-    if hasattr(df, "columns") and hasattr(df, "to_dict"):
-        _validate_column_names(df.columns)
-
-    # Check for Pandas DataFrame
-    if hasattr(df, "to_dict"):
-        try:
-            col_dict = df.to_dict(orient="list")
-            return from_column_dict(col_dict, sheet_name)
-        except Exception:
-            pass
-
-    # Check for Polars DataFrame
-    if hasattr(df, "to_dict"):
-        try:
-            col_dict = df.to_dict(as_series=False)
-            return from_column_dict(col_dict, sheet_name)
-        except Exception:
-            pass
-
     if isinstance(df, dict):
         return from_column_dict(df, sheet_name)
+
+    converter = getattr(df, "to_dict", None)
+    if callable(converter):
+        # Validate labels before conversion can collapse duplicates into one key.
+        if hasattr(df, "columns"):
+            _validate_column_names(df.columns)
+
+        # Select the adapter by keyword compatibility, not by swallowing a
+        # conversion error from inside a supported adapter.
+        try:
+            converter_signature = signature(converter)
+        except (TypeError, ValueError):
+            converter_signature = None
+
+        for options in ({"orient": "list"}, {"as_series": False}):
+            if converter_signature is None:
+                try:
+                    columns = converter(**options)
+                except TypeError:
+                    continue
+            else:
+                try:
+                    converter_signature.bind(**options)
+                except TypeError:
+                    continue
+                columns = converter(**options)
+            return from_column_dict(columns, sheet_name)
 
     raise TypeError(f"Unsupported DataFrame type: {type(df)}")
