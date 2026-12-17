@@ -7,7 +7,7 @@ from .codec import BinaryCodec, compute_crc32c
 from .dataframe import to_column_dict, from_column_dict, to_dataframe, from_dataframe
 from .client import TrellisClient
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 __all__ = [
     "CellCoord",
     "RangeCoord",
