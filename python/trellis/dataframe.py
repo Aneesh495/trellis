@@ -13,6 +13,9 @@ def to_column_dict(sheet: Sheet, header_row: int = 0) -> Dict[str, List[Any]]:
     Row at header_row provides column names. Duplicate names raise ValueError
     because a dictionary cannot preserve both columns.
     """
+    if header_row < 0:
+        raise ValueError("Header row must be non-negative.")
+
     max_r, max_c = sheet.get_bounds()
     if not sheet.cells or max_r < header_row:
         return {}
