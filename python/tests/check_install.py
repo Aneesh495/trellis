@@ -3,10 +3,13 @@
 from importlib.metadata import distribution
 from pathlib import Path
 
+from trellis import __version__
+
 
 def main():
     sdk = distribution("trellis-sdk")
     metadata = sdk.metadata
+    assert metadata["Version"] == __version__
     assert metadata["License-Expression"] == "MIT"
     assert metadata["Description-Content-Type"] == "text/markdown"
     assert metadata["Description"].startswith("# Trellis Python SDK\n")
