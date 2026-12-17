@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trellis-sdk"
-version = "1.0.0"
+version = "1.0.1"
 description = "Python SDK, DataFrame interop, and WebSocket client for Trellis reactive calculation kernel"
 readme = "README.md"
 requires-python = ">=3.9"
