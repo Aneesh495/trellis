@@ -46,6 +46,13 @@ class TestDataFrameInterop(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Duplicate column header"):
                     to_dataframe(sheet, library="dict")
 
+    def test_export_rejects_negative_header_rows(self):
+        sheet = from_column_dict({"Date": ["Monday"], "Count": [7]})
+        with self.assertRaisesRegex(ValueError, "Header row must be non-negative"):
+            to_column_dict(sheet, header_row=-1)
+        self.assertEqual(to_column_dict(sheet, header_row=0), {"Date": ["Monday"], "Count": [7]})
+        self.assertEqual(to_column_dict(sheet, header_row=1), {"Monday": [], "7": []})
+
     def test_roundtrip_preserves_explicit_missing_values(self):
         data = {"Note": [None, "", False, 0, None], "Count": [1, 2, 3, 4, None]}
         sheet = from_column_dict(data, "Ledger")
