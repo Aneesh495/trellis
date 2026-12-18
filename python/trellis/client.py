@@ -56,6 +56,8 @@ class TrellisClient:
 
         with urllib.request.urlopen(req) as response:
             res_data = json.loads(response.read().decode("utf-8"))
-            if "error" in res_data:
+            if isinstance(res_data, dict) and "error" in res_data:
                 raise RuntimeError(f"Server evaluation error: {res_data['error']}")
-            return res_data.get("result")
+            if not isinstance(res_data, dict) or "result" not in res_data:
+                raise RuntimeError("Invalid server evaluation response: missing a result field")
+            return res_data["result"]

@@ -30,5 +30,22 @@ class TestTrellisClient(unittest.TestCase):
                 self.assertEqual(url.path, "/health")
 
 
+    def test_evaluation_requires_result_field_but_accepts_json_null(self):
+        client = TrellisClient()
+        for payload in (b'{}', b'[]', b'{"status":"ok"}'):
+            with self.subTest(payload=payload), patch("urllib.request.urlopen") as open_url:
+                response = open_url.return_value.__enter__.return_value
+                response.read.return_value = payload
+                with self.assertRaisesRegex(RuntimeError, "missing a result field"):
+                    client.eval("=A1")
+        with patch("urllib.request.urlopen") as open_url:
+            response = open_url.return_value.__enter__.return_value
+            response.read.return_value = b'{"result":null}'
+            self.assertIsNone(client.eval("=A1"))
+            response.read.return_value = b'{"error":"sheet not found"}'
+            with self.assertRaisesRegex(RuntimeError, "sheet not found"):
+                client.eval("=A1")
+
+
 if __name__ == "__main__":
     unittest.main()
