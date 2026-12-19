@@ -2,7 +2,9 @@
 Unit tests for TrellisClient configuration and initialization.
 """
 
+import io
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 from urllib.parse import urlsplit
 from trellis import TrellisClient
@@ -49,6 +51,36 @@ class TestTrellisClient(unittest.TestCase):
             open_url.return_value.__enter__.return_value.read.return_value = b'{}'
             TrellisClient().get_health()
             self.assertEqual(open_url.call_args.kwargs.get("timeout"), 10.0)
+
+    def test_evaluation_surfaces_the_daemons_http_400_json_error(self):
+        client = TrellisClient()
+        body = io.BytesIO(b'{"error":"Error: Invalid formula"}')
+        failure = HTTPError(client.base_url + "/api/eval", 400, "Bad Request",
+                            {"Content-Type": "application/json; charset=utf-8"}, body)
+        with patch("urllib.request.urlopen", side_effect=failure):
+            with self.assertRaisesRegex(RuntimeError, "Invalid formula") as raised:
+                client.eval("=1+")
+        self.assertIs(raised.exception.__cause__, failure)
+        self.assertTrue(body.closed)
+
+    def test_evaluation_preserves_unrelated_http_errors(self):
+        client = TrellisClient()
+        for status, content_type, payload in (
+            (500, "application/json", b'{"error":"upstream down"}'),
+            (400, "text/html", b"<h1>Bad Request</h1>"),
+            (400, "application/json", b'{"proxy":"bad request"}'),
+            (400, "application/json", b'invalid JSON'),
+        ):
+            with self.subTest(status=status, payload=payload):
+                body = io.BytesIO(payload)
+                failure = HTTPError(client.base_url + "/api/eval", status, "Bad Request",
+                                    {"Content-Type": content_type}, body)
+                with patch("urllib.request.urlopen", side_effect=failure):
+                    with self.assertRaises(HTTPError) as raised:
+                        client.eval("=1")
+                self.assertEqual(raised.exception.code, status)
+                self.assertEqual(raised.exception.read(), payload)
+                raised.exception.close()
 
     def test_evaluation_requires_result_field_but_accepts_json_null(self):
         client = TrellisClient()
