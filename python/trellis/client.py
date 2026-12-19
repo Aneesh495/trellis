@@ -2,6 +2,7 @@
 HTTP and WebSocket client for Trellis real-time collaboration daemon.
 """
 
+import io
 import json
 import math
 import urllib.request
@@ -59,10 +60,29 @@ class TrellisClient:
             method="POST"
         )
 
-        with urllib.request.urlopen(req, timeout=self.timeout) as response:
-            res_data = json.loads(response.read().decode("utf-8"))
-            if isinstance(res_data, dict) and "error" in res_data:
-                raise RuntimeError(f"Server evaluation error: {res_data['error']}")
-            if not isinstance(res_data, dict) or "result" not in res_data:
-                raise RuntimeError("Invalid server evaluation response: missing a result field")
-            return res_data["result"]
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                res_data = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            # The daemon sends evaluation errors as JSON on HTTP 400.
+            content_type = (exc.headers or {}).get("Content-Type", "").partition(";")[0].strip().lower()
+            if exc.code == 400 and content_type == "application/json" and exc.fp is not None:
+                original_body = exc.read()
+                try:
+                    problem = json.loads(original_body)
+                except (UnicodeError, ValueError):
+                    problem = None
+                if isinstance(problem, dict) and isinstance(problem.get("error"), str) and problem["error"]:
+                    exc.close()
+                    raise RuntimeError(f"Server evaluation error: {problem['error']}") from exc
+                # Preserve the HTTPError body for other kinds of 400 responses.
+                exc.close()
+                raise urllib.error.HTTPError(
+                    exc.url, exc.code, exc.reason, exc.headers, io.BytesIO(original_body)
+                ) from exc
+            raise
+        if isinstance(res_data, dict) and "error" in res_data:
+            raise RuntimeError(f"Server evaluation error: {res_data['error']}")
+        if not isinstance(res_data, dict) or "result" not in res_data:
+            raise RuntimeError("Invalid server evaluation response: missing a result field")
+        return res_data["result"]
