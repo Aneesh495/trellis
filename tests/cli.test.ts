@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import { spawnSync } from "node:child_process";
-import { describe, it, assert, assertEqual } from "./framework.js";
+import { describe, it, assert, assertEqual, assertThrows } from "./framework.js";
 import {
   runEvalCommand,
   runConvertCommand,
@@ -28,6 +28,29 @@ describe("TrellisCLI: Eval Command", () => {
 });
 
 describe("TrellisCLI: Convert Command", () => {
+
+  it("rejects an unterminated quoted field and preserves the existing output", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-truncated-csv-"));
+    try {
+      const outputPath = path.join(tmp, "workbook.json");
+      for (const [extension, delimiter] of [["csv", ","], ["tsv", "\t"]]) {
+        const inputPath = path.join(tmp, `broken.${extension}`);
+        fs.writeFileSync(inputPath, `Heading${delimiter}Value\nfirst${delimiter}"incomplete\nsecond line`);
+        fs.writeFileSync(outputPath, "previous output");
+        assertThrows(
+          () => runConvertCommand({ inputPath, outputPath }),
+          "Unterminated quoted field",
+        );
+        assertEqual(fs.readFileSync(outputPath, "utf8"), "previous output");
+      }
+      const inputPath = path.join(tmp, "valid.csv");
+      fs.writeFileSync(inputPath, 'Heading,Value\nfirst,"complete\nsecond line"');
+      assertEqual(runConvertCommand({ inputPath, outputPath }).success, true);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   it("should convert seamlessly between CSV, JSON, and Trellis binary formats", () => {
     const tmpDir = path.join(process.cwd(), "tmp_test_convert");
     if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir);
