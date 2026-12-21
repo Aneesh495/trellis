@@ -89,6 +89,10 @@ export class CsvCodec {
       }
     }
 
+    if (inQuotes) {
+      throw new Error(`Unterminated quoted field at row ${r + 1}, column ${c + 1}`);
+    }
+
     // Flush final field
     if (currentField !== "") {
       targetSheet.setCellInput(r, c, currentField);
