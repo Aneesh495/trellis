@@ -31,6 +31,16 @@ class TestBinaryCodec(unittest.TestCase):
         self.assertEqual(loaded_sheet.get_cell(0, 1).value, 400)
         self.assertEqual(loaded_sheet.get_cell(1, 0).formula, "=A1-B1")
 
+    def test_binary_payload_requires_exact_length(self):
+        source = BinaryCodec.serialize(Workbook("Sheet1"))
+        for tail in (b"\x00", b"garbage", source):
+            with self.subTest(tail=tail):
+                with self.assertRaisesRegex(ValueError, "Trailing bytes"):
+                    BinaryCodec.deserialize(source + tail)
+        with self.assertRaisesRegex(ValueError, "Truncated payload"):
+            BinaryCodec.deserialize(source[:-1])
+        self.assertEqual(BinaryCodec.deserialize(source).active_sheet.name, "Sheet1")
+
     def test_corrupted_payload_detection(self):
         wb = Workbook("Sheet1")
         wb.active_sheet.set_cell(0, 0, "Val", 42)

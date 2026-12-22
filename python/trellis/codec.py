@@ -74,6 +74,9 @@ class BinaryCodec:
         if len(payload) != length:
             raise ValueError(f"Truncated payload: expected {length} bytes, got {len(payload)}")
 
+        if len(data) > 16 + length:
+            raise ValueError(f"Trailing bytes after payload: {len(data) - 16 - length}")
+
         calculated_checksum = compute_crc32c(payload)
         if calculated_checksum != checksum:
             raise ValueError(f"CRC32-C mismatch: expected {hex(checksum)}, computed {hex(calculated_checksum)}")
