@@ -5,7 +5,7 @@ Binary .trellis serialization and deserialization with Castagnoli CRC32-C verifi
 import json
 import struct
 from typing import Dict, List, Any
-from .models import Workbook, Sheet, Cell, CellCoord
+from .models import Workbook, Cell, CellCoord
 
 MAGIC_BYTES = b"TRLS"
 FORMAT_VERSION = 1
@@ -87,8 +87,12 @@ class BinaryCodec:
         workbook.sheets = []
 
         for s_data in manifest["sheets"]:
-            sheet = Sheet(s_data["name"])
+            # Use the normal workbook uniqueness gate and reject duplicate
+            # coordinates rather than silently replacing earlier cells.
+            sheet = workbook.add_sheet(s_data["name"])
             for c_data in s_data.get("cells", []):
+                if sheet.get_cell(c_data["r"], c_data["c"]) is not None:
+                    raise ValueError("Duplicate cell coordinate in .trellis payload")
                 sheet.set_cell(
                     row=c_data["r"],
                     col=c_data["c"],
@@ -96,6 +100,5 @@ class BinaryCodec:
                     value=c_data.get("val", c_data.get("raw", "")),
                     formula=c_data.get("f")
                 )
-            workbook.sheets.append(sheet)
 
         return workbook
