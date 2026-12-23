@@ -3,6 +3,8 @@ Unit tests for Python BinaryCodec and Castagnoli CRC32-C.
 """
 
 import unittest
+import json
+import struct
 from trellis import Workbook, BinaryCodec, compute_crc32c
 
 
@@ -40,6 +42,24 @@ class TestBinaryCodec(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Truncated payload"):
             BinaryCodec.deserialize(source[:-1])
         self.assertEqual(BinaryCodec.deserialize(source).active_sheet.name, "Sheet1")
+
+    def test_parse_rejects_duplicate_sheet_names_and_cell_coordinates(self):
+        def data(sheets):
+            payload = json.dumps({"version": 1, "sheets": sheets}).encode()
+            return struct.pack("<4sIII", b"TRLS", 1, len(payload), compute_crc32c(payload)) + payload
+        cell = {"r": 0, "c": 0, "raw": "1", "val": 1}
+        for sheets in (
+            [{"name": "Summary", "cells": []}, {"name": "summary", "cells": []}],
+            [{"name": "Summary", "cells": [cell, {**cell, "val": 2}]}],
+        ):
+            with self.subTest(sheets=sheets), self.assertRaises(ValueError):
+                BinaryCodec.deserialize(data(sheets))
+        valid = BinaryCodec.deserialize(data([
+            {"name": "Summary", "cells": [cell, {**cell, "c": 1}]},
+            {"name": "Detail", "cells": [cell]},
+        ]))
+        self.assertEqual(valid.active_sheet.get_cell(0, 1).value, 1)
+        self.assertEqual(valid.get_sheet("Detail").get_cell(0, 0).value, 1)
 
     def test_corrupted_payload_detection(self):
         wb = Workbook("Sheet1")
