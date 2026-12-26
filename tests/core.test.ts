@@ -11,6 +11,7 @@ import {
   rangeContains,
   rangeUnion,
   rangeCellCount,
+  rangeCoverage,
   coerceToNumber,
   coerceToString,
   coerceToBoolean,
@@ -241,5 +242,34 @@ describe("Core: TypedEventEmitter", () => {
     unsubscribe();
     bus.emit("cell:change", { coord: { row: 0, col: 0 }, newValue: 20 });
     assertEqual(changeCount, 1);
+  });
+});
+
+describe("Core: exact synthetic rectangle multiplicity", () => {
+  it("counts overlaps without enumerating a full grid", () => {
+    const a = parseRangeRef("A1:C3"), b = parseRangeRef("B2:D4");
+    assertDeepEqual(rangeCoverage([a,b,a]), { distinct:14, repeated:9, weighted:27, depth:[[1,5],[2,5],[3,4]] });
+    const universe = parseRangeRef("A:XFD");
+    assertDeepEqual(rangeCoverage([universe,universe]), {
+      distinct: 17179869184, repeated:17179869184, weighted:34359738368, depth:[[2,17179869184]]
+    });
+    assertThrows(() => rangeCoverage([a,parseRangeRef("Other!A1")]), "mixed-grid");
+  });
+  it("matches a direct small-cell membership oracle for 1296 ordered rectangles", () => {
+    const rects = [];
+    for (let a=0;a<3;a++) for (let b=a;b<3;b++)
+      for (let c=0;c<3;c++) for (let d=c;d<3;d++)
+        rects.push({startRow:a,endRow:b,startCol:c,endCol:d});
+    for (const a of rects) for (const b of rects) {
+      const source = [a,b,a], expected = new Map<number,number>();
+      for (let row=0;row<3;row++) for(let col=0;col<3;col++) {
+        const depth=source.filter(r=>r.startRow<=row&&row<=r.endRow&&r.startCol<=col&&col<=r.endCol).length;
+        if(depth) expected.set(depth,(expected.get(depth)??0)+1);
+      }
+      const got=rangeCoverage(source);
+      assertDeepEqual(got.depth,[...expected.entries()].sort(([a],[b])=>a-b));
+      assertEqual(got.weighted,source.reduce((sum,r)=>sum+rangeCellCount(r),0));
+      assertDeepEqual(rangeCoverage(source.slice().reverse()),got);
+    }
   });
 });
