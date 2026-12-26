@@ -258,3 +258,48 @@ describe("Graph: direct shortest impact witnesses", () => {
     }
   });
 });
+
+describe("Graph: read-only direct reachability cover", () => {
+  it("distinguishes a long alternate path and preserves direct edges", () => {
+    const dag = new DependencyDAG();
+    const [a,b,c,d] = ["A1","B1","C1","D1"].map(parseCellRef);
+    dag.setDependencies(a!, []);
+    dag.setDependencies(b!, [a!]);
+    dag.setDependencies(c!, [b!]);
+    dag.setDependencies(d!, [a!,c!]);
+    const before = dag.shortestDirectImpact(a!,d!);
+    assertDeepEqual(dag.directReachabilityCover(), {
+      retained: [["A1","B1"],["B1","C1"],["C1","D1"]],
+      omitted: [["A1","D1"]]
+    });
+    assertDeepEqual(dag.shortestDirectImpact(a!,d!),before);
+    dag.setDependencies(a!, [d!]);
+    let rejected = false;
+    try { dag.directReachabilityCover(); } catch { rejected = true; }
+    assert(rejected,"cycles cannot have a DAG cover");
+  });
+
+  it("matches independent edge-deletion traversal on 1024 five-cell forward DAGs", () => {
+    const labels = ["A1","B1","C1","D1","E1"];
+    const edges = labels.flatMap((u,i) => labels.slice(i+1).map(v => [u,v] as [string,string]));
+    for (let mask=0; mask<(1<<edges.length); mask++) {
+      const graph = edges.filter((_,i)=>Boolean(mask & (1<<i)));
+      const dag = new DependencyDAG();
+      for (const u of labels.slice().reverse()) dag.setDependencies(parseCellRef(u),
+        graph.filter(([,v])=>v===u).map(([v])=>parseCellRef(v)));
+      const got = dag.directReachabilityCover();
+      const canReach = (edges: [string,string][], from: string, to: string) => {
+        const queue = [from], seen = new Set([from]);
+        for (let i=0;i<queue.length;i++) for (const [a,b] of edges) {
+          if (a!==queue[i] || seen.has(b)) continue;
+          if (b===to) return true;
+          seen.add(b); queue.push(b);
+        }
+        return false;
+      };
+      const expected = graph.filter(([a,b],i)=>!canReach(graph.filter((_,j)=>i!==j),a,b));
+      assertDeepEqual(got.retained,expected);
+      for (const [a,b] of got.omitted) assert(canReach(got.retained,a,b), "omitted route preserved");
+    }
+  });
+});

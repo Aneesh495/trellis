@@ -192,6 +192,44 @@ export class DependencyDAG {
     return {path, shortestPaths};
   }
 
+
+  /** Read-only direct-cell reachability cover for small educational dependency
+   * diagrams. This does not remove formula dependencies or affect plans, and
+   * range/volatile dependencies are excluded. Cycles have no DAG cover.
+   */
+  public directReachabilityCover(): { retained: [string, string][]; omitted: [string, string][] } {
+    const labels = [...this.nodes.keys()].sort();
+    if (labels.length > 128) throw new RangeError("Direct reachability cover is limited to 128 cells");
+    const adjacency = new Map(labels.map(u => [u, [...this.nodes.get(u)!.dependents].filter(v => this.nodes.has(v)).sort()]));
+    const indegree = new Map(labels.map(u => [u, 0]));
+    for (const vs of adjacency.values()) for (const v of vs) indegree.set(v, indegree.get(v)! + 1);
+    const order = labels.filter(u => indegree.get(u) === 0);
+    for (let i = 0; i < order.length; i++) {
+      for (const v of adjacency.get(order[i]!)!) {
+        indegree.set(v, indegree.get(v)! - 1);
+        if (indegree.get(v) === 0) order.push(v);
+      }
+    }
+    if (order.length !== labels.length) throw new Error("Direct reachability cover requires an acyclic graph");
+    const closure = new Map<string, Set<string>>();
+    for (const u of order.slice().reverse()) {
+      const descendants = new Set<string>();
+      for (const v of adjacency.get(u)!) {
+        descendants.add(v);
+        for (const w of closure.get(v)!) descendants.add(w);
+      }
+      closure.set(u, descendants);
+    }
+    const retained: [string, string][] = [];
+    const omitted: [string, string][] = [];
+    for (const u of labels) {
+      const covered = new Set<string>();
+      for (const v of adjacency.get(u)!) for (const w of closure.get(v)!) covered.add(w);
+      for (const v of adjacency.get(u)!) (covered.has(v) ? omitted : retained).push([u, v]);
+    }
+    return {retained, omitted};
+  }
+
   /**
    * Identifies all cyclic dependency paths across the graph.
    */
