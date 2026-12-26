@@ -5,6 +5,21 @@ import { TMatrix, TrellisError } from "@trellis/core";
 describe("Functions: Dynamic Array Combinators", () => {
   const engine = new TrellisEngine();
 
+  it("rejects nested multi-cell results instead of silently dropping cells", () => {
+    for (const formula of [
+      "=MAP({1, 2}, LAMBDA(x, {3, 4}))",
+      "=SCAN(0, {1, 2}, LAMBDA(a, x, {3, 4}))",
+      "=BYROW({1, 2; 3, 4}, LAMBDA(r, r))",
+      "=BYCOL({1, 2; 3, 4}, LAMBDA(c, c))",
+      "=MAKEARRAY(2, 2, LAMBDA(r, c, {3, 4}))"
+    ]) {
+      assert(engine.evaluateFormula("Sheet1", formula) instanceof TrellisError, formula);
+    }
+    const scalar = engine.evaluateFormula("Sheet1", "=MAP({1, 2}, LAMBDA(x, {3}))");
+    assert(scalar instanceof TMatrix, "Expected one-cell result to remain valid");
+    assertDeepEqual((scalar as TMatrix).toArray(), [[3, 3]]);
+  });
+
   it("evaluates MAP across a single matrix", () => {
     const res = engine.evaluateFormula("Sheet1", "=MAP({1, 2; 3, 4}, LAMBDA(x, x * 10))");
     assert(res instanceof TMatrix, "Expected MAP to return a TMatrix");

@@ -11,6 +11,10 @@ function ensureMatrix(val: CellValue): TMatrix {
   return TMatrix.scalar(val as PrimitiveValue);
 }
 
+function isNonScalarMatrix(value: CellValue): boolean {
+  return value instanceof TMatrix && (value.rowCount !== 1 || value.colCount !== 1);
+}
+
 export function registerCombinatorFunctions(reg: FunctionRegistry): void {
   // MAP(array1, [array2], lambda)
   reg.register({
@@ -42,6 +46,7 @@ export function registerCombinatorFunctions(reg: FunctionRegistry): void {
         for (let c = 0; c < cols; c++) {
           const callArgs = arrayArgs.map((m) => m.get(r, c));
           const res = invokeClosure(closure, callArgs, ctx);
+          if (isNonScalarMatrix(res)) return TrellisError.valueError("MAP lambda must return a scalar");
           rowArr.push(res instanceof TMatrix ? res.get(0, 0) : (res as PrimitiveValue));
         }
         outData.push(rowArr);
@@ -102,6 +107,7 @@ export function registerCombinatorFunctions(reg: FunctionRegistry): void {
         for (let c = 0; c < matrix.colCount; c++) {
           const val = matrix.get(r, c);
           accumulator = invokeClosure(closure, [accumulator, val], ctx);
+          if (isNonScalarMatrix(accumulator)) return TrellisError.valueError("SCAN lambda must return a scalar");
           rowArr.push(accumulator instanceof TMatrix ? accumulator.get(0, 0) : (accumulator as PrimitiveValue));
         }
         outData.push(rowArr);
@@ -131,6 +137,7 @@ export function registerCombinatorFunctions(reg: FunctionRegistry): void {
       for (let r = 0; r < matrix.rowCount; r++) {
         const rowSlice = matrix.slice(r, 0, r, matrix.colCount - 1);
         const res = invokeClosure(closure, [rowSlice], ctx);
+        if (isNonScalarMatrix(res)) return TrellisError.valueError("BYROW lambda must return a scalar");
         outData.push([res instanceof TMatrix ? res.get(0, 0) : (res as PrimitiveValue)]);
       }
 
@@ -158,6 +165,7 @@ export function registerCombinatorFunctions(reg: FunctionRegistry): void {
       for (let c = 0; c < matrix.colCount; c++) {
         const colSlice = matrix.slice(0, c, matrix.rowCount - 1, c);
         const res = invokeClosure(closure, [colSlice], ctx);
+        if (isNonScalarMatrix(res)) return TrellisError.valueError("BYCOL lambda must return a scalar");
         outRow.push(res instanceof TMatrix ? res.get(0, 0) : (res as PrimitiveValue));
       }
 
@@ -191,6 +199,7 @@ export function registerCombinatorFunctions(reg: FunctionRegistry): void {
         const rowArr: PrimitiveValue[] = [];
         for (let c = 1; c <= cols; c++) {
           const res = invokeClosure(closure, [r, c], ctx);
+          if (isNonScalarMatrix(res)) return TrellisError.valueError("MAKEARRAY lambda must return a scalar");
           rowArr.push(res instanceof TMatrix ? res.get(0, 0) : (res as PrimitiveValue));
         }
         outData.push(rowArr);
