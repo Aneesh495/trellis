@@ -8,6 +8,12 @@ import { TarjanCycleDetector, CycleResult } from "./tarjan.js";
 import { DirtyPropagator, CalculationPlan, CalculationDiagnostics } from "./propagator.js";
 import { CellCoord, RangeCoord } from "@trellis/core";
 
+export interface DirectImpactWitness {
+  readonly path: string[];
+  /** Saturated at two: one unique shortest path, or two or more. */
+  readonly shortestPaths: 1 | 2;
+}
+
 export class DependencyDAG {
   private readonly nodes: Map<string, DependencyNode> = new Map();
   private readonly spatialIndex: SpatialRangeIndex = new SpatialRangeIndex();
@@ -140,6 +146,50 @@ export class DependencyDAG {
     return this.propagator.computeCalculationDiagnostics(
       mutatedRoots.map(cellKey), this.nodes, this.spatialIndex
     );
+  }
+
+
+  /**
+   * Explain direct-cell impact with a canonical shortest vertex path.
+   * Range dependencies are intentionally excluded; this is not a recomputation
+   * plan. Unknown or disconnected cells have no direct witness.
+   */
+  public shortestDirectImpact(start: CellCoord, target: CellCoord): DirectImpactWitness | undefined {
+    const source = cellKey(start);
+    const destination = cellKey(target);
+    if (!this.nodes.has(source) || !this.nodes.has(destination)) return undefined;
+
+    const distance = new Map<string, number>([[source, 0]]);
+    const ways = new Map<string, 1 | 2>([[source, 1]]);
+    const parent = new Map<string, string>();
+    const queue = [source];
+    for (let cursor = 0; cursor < queue.length; cursor++) {
+      const here = queue[cursor]!;
+      const depth = distance.get(here)!;
+      const targetDepth = distance.get(destination);
+      if (targetDepth !== undefined && depth >= targetDepth) break;
+      const next = [...this.nodes.get(here)!.dependents].sort();
+      for (const child of next) {
+        if (!this.nodes.has(child)) continue;
+        const childDepth = distance.get(child);
+        if (childDepth === undefined) {
+          distance.set(child, depth + 1);
+          ways.set(child, ways.get(here)!);
+          parent.set(child, here);
+          queue.push(child);
+        } else if (childDepth === depth + 1) {
+          ways.set(child, ways.get(child)! + ways.get(here)! >= 2 ? 2 : 1);
+        }
+      }
+    }
+    const shortestPaths = ways.get(destination);
+    if (shortestPaths === undefined) return undefined;
+    const path = [destination];
+    while (path[path.length - 1] !== source) {
+      path.push(parent.get(path[path.length - 1]!)!);
+    }
+    path.reverse();
+    return {path, shortestPaths};
   }
 
   /**
