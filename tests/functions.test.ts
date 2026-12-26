@@ -225,3 +225,15 @@ describe("Functions: Type Reflection and Diagnostics", () => {
     assertEqual(reg.call("TYPE", [new TMatrix([[1]])], ctx), 64);
   });
 });
+
+
+describe("Finite median arithmetic", () => {
+  it("keeps extreme same-sign and subnormal endpoints finite", () => {
+    const max = Number.MAX_VALUE;
+    assertEqual(reg.call("MEDIAN", [max, max], ctx), max);
+    assertEqual(reg.call("MEDIAN", [-max, -max], ctx), -max);
+    assertEqual(reg.call("MEDIAN", [-max, max], ctx), 0);
+    assertEqual(reg.call("MEDIAN", [Number.MIN_VALUE, Number.MIN_VALUE], ctx), Number.MIN_VALUE);
+    assertEqual(reg.call("MEDIAN", [max / 2, max], ctx), max * 0.75);
+  });
+});
