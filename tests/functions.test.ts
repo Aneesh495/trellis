@@ -291,3 +291,17 @@ describe("Functions: centered Pearson correlation", () => {
     }
   });
 });
+
+
+describe("Functions: directed decimal rounding exact boundaries", () => {
+  it("does not move already quantized decimal inputs by one unit", () => {
+    for (const [value, digits, up, down] of [
+      [1.1,2,1.1,1.1], [1.15,2,1.15,1.15], [-1.1,2,-1.1,-1.1],
+      [-1.15,2,-1.15,-1.15], [1.151,2,1.16,1.15], [-1.151,2,-1.16,-1.15],
+      [151,-1,160,150], [Number.MAX_VALUE,2,Number.MAX_VALUE,Number.MAX_VALUE]
+    ]) {
+      assertEqual(reg.call("ROUNDUP", [value!,digits!], ctx), up);
+      assertEqual(reg.call("ROUNDDOWN", [value!,digits!], ctx), down);
+    }
+  });
+});
