@@ -249,3 +249,19 @@ describe("Finite arithmetic mean", () => {
     assertEqual(reg.call("AVERAGEIF",[TMatrix.colVector([1,1,0]),1,TMatrix.colVector([max,max,0])],ctx),max);
   });
 });
+
+describe("Finite scaled deviation", () => {
+  it("keeps representable variance and deviation at extreme scales", () => {
+    for (const scale of [1e-200, 1, 1e200]) {
+      const pop = reg.call("STDEV.P", [-scale,scale], ctx) as number;
+      const sample = reg.call("STDEV.S", [-scale,scale], ctx) as number;
+      assertCloseTo(pop/scale, 1, 1e-14);
+      assertCloseTo(sample/scale, Math.SQRT2, 1e-14);
+    }
+    const v = reg.call("VAR.P", [-1.2e154, 1.2e154], ctx) as number;
+    assertCloseTo(v/1e308, 1.44, 1e-14);
+    assertEqual(reg.call("STDEV.P", [Number.MAX_VALUE, Number.MAX_VALUE], ctx), 0);
+    assertEqual(reg.call("STDEV.P", [-Number.MAX_VALUE, Number.MAX_VALUE], ctx), Number.MAX_VALUE);
+    assertEqual(reg.call("VAR.S", [1,3], ctx), 2);
+  });
+});
