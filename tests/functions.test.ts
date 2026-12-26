@@ -275,3 +275,19 @@ describe("Functions: signed modulo extreme finite operands", () => {
     ]) assertEqual(reg.call("MOD", [n!, d!], ctx), expected);
   });
 });
+
+
+describe("Functions: centered Pearson correlation", () => {
+  it("preserves correlation under large translations and tiny or huge scales", () => {
+    for (const [x,y,expected] of [
+      [[1e12,1e12+1,1e12+2], [2e12+4,2e12+2,2e12], -1],
+      [[1e-300,2e-300,3e-300], [1,2,3], 1],
+      [[-Number.MAX_VALUE,0,Number.MAX_VALUE], [3,2,1], -1],
+      [[1,2,3], [1,4,1], 0]
+    ] as [number[],number[],number][]) {
+      const result = reg.call("CORREL", [TMatrix.colVector(y), TMatrix.colVector(x)], ctx) as number;
+      assertEqual(Number.isFinite(result), true);
+      assertCloseTo(result, expected, 1e-12);
+    }
+  });
+});
