@@ -5,7 +5,7 @@
 import { DependencyNode, cellKey, keyToCoord } from "./node.js";
 import { SpatialRangeIndex } from "./spatial_index.js";
 import { TarjanCycleDetector, CycleResult } from "./tarjan.js";
-import { DirtyPropagator, CalculationPlan } from "./propagator.js";
+import { DirtyPropagator, CalculationPlan, CalculationDiagnostics } from "./propagator.js";
 import { CellCoord, RangeCoord } from "@trellis/core";
 
 export class DependencyDAG {
@@ -130,6 +130,16 @@ export class DependencyDAG {
   public planRecalculation(mutatedRoots: CellCoord[]): CalculationPlan {
     const rootKeys = mutatedRoots.map(cellKey);
     return this.propagator.computeCalculationPlan(rootKeys, this.nodes, this.spatialIndex);
+  }
+
+  /**
+   * Opt-in direct-edge diagnostics distinguish true cycle members from
+   * acyclic cells blocked downstream. Uses the same dirty graph as scheduling.
+   */
+  public planRecalculationDiagnostics(mutatedRoots: CellCoord[]): CalculationDiagnostics {
+    return this.propagator.computeCalculationDiagnostics(
+      mutatedRoots.map(cellKey), this.nodes, this.spatialIndex
+    );
   }
 
   /**
