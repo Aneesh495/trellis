@@ -178,7 +178,9 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
       if (nums.length % 2 === 1) {
         return nums[mid]!;
       }
-      return (nums[mid - 1]! + nums[mid]!) / 2;
+      const lo = nums[mid - 1]!, hi = nums[mid]!;
+      // Same-sign finite endpoints can overflow in the naive sum.
+      return lo <= 0 && hi >= 0 ? (lo + hi) / 2 : lo + (hi - lo) / 2;
     }
   });
 
