@@ -237,3 +237,15 @@ describe("Finite median arithmetic", () => {
     assertEqual(reg.call("MEDIAN", [max / 2, max], ctx), max * 0.75);
   });
 });
+
+
+describe("Finite arithmetic mean", () => {
+  it("preserves extreme averages and low-order signed residuals", () => {
+    const max=Number.MAX_VALUE;
+    assertEqual(reg.call("AVERAGE",[max,max],ctx),max);
+    assertEqual(reg.call("AVERAGE",[Number.MIN_VALUE,Number.MIN_VALUE],ctx),Number.MIN_VALUE);
+    assertEqual(reg.call("AVERAGE",[1e16,1,-1e16],ctx),1/3);
+    assertEqual(reg.call("AVERAGE",[-max,max],ctx),0);
+    assertEqual(reg.call("AVERAGEIF",[TMatrix.colVector([1,1,0]),1,TMatrix.colVector([max,max,0])],ctx),max);
+  });
+});
