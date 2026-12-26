@@ -91,9 +91,14 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const num = coerceToNumber(args[0]!);
       const digits = Math.trunc(coerceToNumber(args[1]!));
-      const factor = Math.pow(10, digits);
-      const sign = num >= 0 ? 1 : -1;
-      return (sign * Math.ceil(Math.abs(num) * factor)) / factor;
+      if (!Number.isFinite(num)) return num;
+      if (num === 0) return 0;
+      const shifted = shiftDecimal(Math.abs(num), digits);
+      if (shifted === Infinity) return num;
+      // A nonzero input rounded away from zero reaches at least one
+      // unit, even if the scaled magnitude underflows.
+      const rounded = Math.max(1, Math.ceil(shifted));
+      return (num < 0 ? -1 : 1) * shiftDecimal(rounded, -digits);
     }
   });
 
@@ -107,9 +112,13 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const num = coerceToNumber(args[0]!);
       const digits = Math.trunc(coerceToNumber(args[1]!));
-      const factor = Math.pow(10, digits);
-      const sign = num >= 0 ? 1 : -1;
-      return (sign * Math.floor(Math.abs(num) * factor)) / factor;
+      if (!Number.isFinite(num)) return num;
+      if (num === 0) return 0;
+      const shifted = shiftDecimal(Math.abs(num), digits);
+      if (shifted === Infinity) return num;
+      const rounded = Math.floor(shifted);
+      if (rounded === 0) return 0;
+      return (num < 0 ? -1 : 1) * shiftDecimal(rounded, -digits);
     }
   });
 
