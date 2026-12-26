@@ -305,3 +305,18 @@ describe("Functions: directed decimal rounding exact boundaries", () => {
     }
   });
 });
+
+describe("Functions: nearest decimal rounding exact integral boundaries", () => {
+  it("does not shift a large integral magnitude or overflow scaled intermediates", () => {
+    for (const [value, digits, expected] of [
+      [4503599627370495, 0, 4503599627370495],
+      [4503599627370497, 0, 4503599627370497],
+      [-4503599627370495, 0, -4503599627370495],
+      [Number.MAX_VALUE, 2, Number.MAX_VALUE],
+      [-Number.MAX_VALUE, 2, -Number.MAX_VALUE],
+      [1.005,2,1.01],[-1.005,2,-1.01],
+      [125,-1,130],[-125,-1,-130],
+      [1.49,0,1],[1.5,0,2]
+    ]) assertEqual(reg.call("ROUND", [value!,digits!], ctx), expected);
+  });
+});

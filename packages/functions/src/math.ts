@@ -75,7 +75,10 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
       // round halves away from zero (Math.round rounds them toward +Infinity).
       const sign = num < 0 ? -1 : 1;
       const shifted = shiftDecimal(Math.abs(num), digits);
-      const rounded = Math.floor(shifted + 0.5);
+      if (shifted === Infinity) return num;
+      // Math.round on the nonnegative magnitude handles the half tie
+      // without an extra addition that can perturb an integral binary64.
+      const rounded = Math.round(shifted);
       const result = sign * shiftDecimal(rounded, -digits);
       return result === 0 ? 0 : result;
     }
