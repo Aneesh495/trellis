@@ -291,3 +291,48 @@ export function rangeCellCount(range: RangeCoord): number {
   const cols = range.endCol - range.startCol + 1;
   return rows * cols;
 }
+
+/** Counts distinct and repeated mathematical grid cells without expanding them.
+ * Rectangles are inclusive; all must belong to the same explicit grid.
+ * A bounded row-slab/column sweep separates covered cells from multiplicity.
+ */
+export function rangeCoverage(ranges: readonly RangeCoord[]): {
+  distinct: number; repeated: number; weighted: number; depth: [number, number][];
+} {
+  if (ranges.length > 256) throw TrellisError.refError("Too many ranges for coverage");
+  const sheet = ranges[0]?.sheet;
+  for (const r of ranges) {
+    if (r.sheet !== sheet || ![r.startRow, r.endRow, r.startCol, r.endCol].every(Number.isSafeInteger) ||
+        r.startRow < 0 || r.startCol < 0 || r.endRow >= MAX_ROWS || r.endCol >= MAX_COLS ||
+        r.startRow > r.endRow || r.startCol > r.endCol) {
+      throw TrellisError.refError("Invalid or mixed-grid coverage range");
+    }
+  }
+  const rows = [...new Set(ranges.flatMap(r => [r.startRow, r.endRow + 1]))].sort((a,b) => a-b);
+  const hist = new Map<number, number>();
+  for (let i = 1; i < rows.length; i++) {
+    const top = rows[i-1]!, bottom = rows[i]!;
+    const events = new Map<number, number>();
+    for (const r of ranges) {
+      if (r.startRow <= top && top <= r.endRow) {
+        events.set(r.startCol, (events.get(r.startCol) ?? 0) + 1);
+        events.set(r.endCol + 1, (events.get(r.endCol + 1) ?? 0) - 1);
+      }
+    }
+    let depth = 0, prev = 0;
+    for (const col of [...events.keys()].sort((a,b) => a-b)) {
+      if (depth > 0 && col > prev) {
+        hist.set(depth, (hist.get(depth) ?? 0) + (bottom-top)*(col-prev));
+      }
+      depth += events.get(col)!;
+      prev = col;
+    }
+  }
+  const depth = [...hist.entries()].sort(([a],[b]) => a-b);
+  return {
+    distinct: depth.reduce((s,[,n]) => s+n, 0),
+    repeated: depth.reduce((s,[d,n]) => s+(d>1?n:0), 0),
+    weighted: depth.reduce((s,[d,n]) => s+d*n, 0),
+    depth
+  };
+}
