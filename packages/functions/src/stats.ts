@@ -30,6 +30,27 @@ function finiteMean(nums: number[]): number {
   return ((sum+correction)/nums.length)*scale;
 }
 
+// Scaled residual norm avoids overflowing and underflowing squares.
+function finiteDeviation(nums: number[], denom: number, variance = false): number {
+  if (nums.some(n => !Number.isFinite(n))) return NaN;
+  const mean = finiteMean(nums);
+  let deviations = nums.map(n => n - mean);
+  let inputScale = 1;
+  if (deviations.some(n => !Number.isFinite(n))) {
+    inputScale = nums.reduce((a,b)=>Math.max(a,Math.abs(b)),0);
+    const normalized = nums.map(n=>n/inputScale);
+    const center = finiteMean(normalized);
+    deviations = normalized.map(n=>n-center);
+  }
+  const scale = deviations.reduce((a,b)=>Math.max(a,Math.abs(b)),0);
+  if (scale === 0) return 0;
+  const normalized = deviations.map(n=>n/scale);
+  const meanSquare = (finiteMean(normalized.map(n=>n*n))*nums.length)/denom;
+  if (variance && inputScale === 1) return (meanSquare * scale) * scale;
+  const deviation = (Math.sqrt(meanSquare)*scale)*inputScale;
+  return variance ? deviation*deviation : deviation;
+}
+
 export function registerStatsFunctions(reg: FunctionRegistry): void {
   // AVERAGE
   reg.register({
@@ -214,16 +235,7 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const nums = flattenNumericArgs(args);
       if (nums.length < 2) throw TrellisError.divZero();
-      let sum = 0;
-      for (const n of nums) sum += n;
-      const mean = sum / nums.length;
-
-      let varianceSum = 0;
-      for (const n of nums) {
-        const diff = n - mean;
-        varianceSum += diff * diff;
-      }
-      return Math.sqrt(varianceSum / (nums.length - 1));
+      return finiteDeviation(nums, nums.length - 1);
     }
   });
 
@@ -236,16 +248,7 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const nums = flattenNumericArgs(args);
       if (nums.length === 0) throw TrellisError.divZero();
-      let sum = 0;
-      for (const n of nums) sum += n;
-      const mean = sum / nums.length;
-
-      let varianceSum = 0;
-      for (const n of nums) {
-        const diff = n - mean;
-        varianceSum += diff * diff;
-      }
-      return Math.sqrt(varianceSum / nums.length);
+      return finiteDeviation(nums, nums.length);
     }
   });
 
@@ -259,16 +262,7 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const nums = flattenNumericArgs(args);
       if (nums.length < 2) throw TrellisError.divZero();
-      let sum = 0;
-      for (const n of nums) sum += n;
-      const mean = sum / nums.length;
-
-      let varianceSum = 0;
-      for (const n of nums) {
-        const diff = n - mean;
-        varianceSum += diff * diff;
-      }
-      return varianceSum / (nums.length - 1);
+      return finiteDeviation(nums, nums.length - 1, true);
     }
   });
 
@@ -281,16 +275,7 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const nums = flattenNumericArgs(args);
       if (nums.length === 0) throw TrellisError.divZero();
-      let sum = 0;
-      for (const n of nums) sum += n;
-      const mean = sum / nums.length;
-
-      let varianceSum = 0;
-      for (const n of nums) {
-        const diff = n - mean;
-        varianceSum += diff * diff;
-      }
-      return varianceSum / nums.length;
+      return finiteDeviation(nums, nums.length, true);
     }
   });
 
