@@ -385,13 +385,18 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const n = Math.trunc(coerceToNumber(args[0]!));
       const k = Math.trunc(coerceToNumber(args[1]!));
-      if (n < 0 || k < 0 || k > n) throw TrellisError.numError();
-      if (k === 0 || k === n) return 1;
-      let res = 1;
-      for (let i = 1; i <= k; i++) {
-        res = (res * (n - (k - i))) / i;
+      if (!Number.isSafeInteger(n) || !Number.isSafeInteger(k) || n < 0 || k < 0 || k > n) {
+        throw TrellisError.numError();
       }
-      return Math.round(res);
+      // Each partial binomial is integral. Round only the returned binary64
+      // count, not the products that may overflow before a later division.
+      const small = Math.min(k,n-k);
+      let res = 1n;
+      for (let i = 1; i <= small; i++) {
+        res = res * BigInt(n-small+i) / BigInt(i);
+        if (!Number.isFinite(Number(res))) return Infinity;
+      }
+      return Number(res);
     }
   });
 

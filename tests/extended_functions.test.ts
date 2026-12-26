@@ -166,3 +166,20 @@ describe("Functions: Extended Modern Text Combinators", () => {
     assertEqual(strict, "{10, 20, 30}");
   });
 });
+
+describe("Exact finite combination arithmetic", () => {
+  it("rounds integral combinations only after exact arithmetic and uses symmetry", () => {
+    const choose=(n:number,k:number):number=>{
+      // Independent Pascal row, not the multiplicative evaluation.
+      const row=Array<bigint>(k+1).fill(0n);
+      row[0]=1n;
+      for(let i=1;i<=n;i++) for(let j=Math.min(i,k);j>0;j--) row[j]=row[j]!+row[j-1]!;
+      return Number(row[k]);
+    };
+    for(const [n,k] of [[60,30],[100,20],[1028,514]] as const){
+      assertEqual(reg.call("COMBIN",[n,k],ctx),choose(n,k));
+      assertEqual(reg.call("COMBIN",[n,n-k],ctx),choose(n,k));
+    }
+    assertEqual(reg.call("COMBIN",[1000000,999999],ctx),1000000);
+  });
+});
