@@ -164,7 +164,11 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
       const n = coerceToNumber(args[0]!);
       const d = coerceToNumber(args[1]!);
       if (d === 0) throw TrellisError.divZero();
-      return ((n % d) + d) % d;
+      const remainder = n % d;
+      // Adding the divisor unconditionally can erase a small remainder or
+      // overflow even though the remainder itself is finite.
+      if (remainder === 0) return 0;
+      return (remainder < 0) !== (d < 0) ? remainder + d : remainder;
     }
   });
 

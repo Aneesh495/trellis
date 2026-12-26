@@ -265,3 +265,13 @@ describe("Finite scaled deviation", () => {
     assertEqual(reg.call("VAR.S", [1,3], ctx), 2);
   });
 });
+
+
+describe("Functions: signed modulo extreme finite operands", () => {
+  it("preserves a small same-sign remainder and avoids intermediate overflow", () => {
+    for (const [n, d, expected] of [
+      [1, 1e16, 1], [-1, -1e16, -1], [1e308, 1.5e308, 1e308],
+      [-1e308, -1.5e308, -1e308], [-5, 3, 1], [5, -3, -1], [6, -3, 0]
+    ]) assertEqual(reg.call("MOD", [n!, d!], ctx), expected);
+  });
+});
