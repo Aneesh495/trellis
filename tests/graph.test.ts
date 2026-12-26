@@ -205,3 +205,56 @@ describe("Graph: cycle residue diagnostics", () => {
     }
   });
 });
+
+describe("Graph: direct shortest impact witnesses", () => {
+  it("distinguishes two shortest explanations from a direct dependency", () => {
+    const dag = new DependencyDAG();
+    const [a, b, c, d, e] = ["A1", "B1", "C1", "D1", "E1"].map(parseCellRef);
+    dag.setDependencies(c!, [a!]);
+    dag.setDependencies(b!, [a!, a!]);
+    dag.setDependencies(d!, [c!, b!]);
+    dag.setDependencies(e!, [], [parseRangeRef("A1:A2")]);
+    assertDeepEqual(dag.shortestDirectImpact(a!, d!), {path:["A1","B1","D1"], shortestPaths:2});
+    assertDeepEqual(dag.shortestDirectImpact(a!, b!), {path:["A1","B1"], shortestPaths:1});
+    assertDeepEqual(dag.shortestDirectImpact(a!, a!), {path:["A1"], shortestPaths:1});
+    assertEqual(dag.shortestDirectImpact(a!, e!), undefined);
+    assertEqual(dag.shortestDirectImpact(a!, parseCellRef("Z1")), undefined);
+    dag.setDependencies(d!, [a!, b!, c!]);
+    assertDeepEqual(dag.shortestDirectImpact(a!, d!), {path:["A1","D1"], shortestPaths:1});
+  });
+
+  it("matches exhaustive shortest simple paths on 4096 four-cell directed graphs", () => {
+    const labels = ["A1","B1","C1","D1"];
+    const coords = labels.map(parseCellRef);
+    const edges = labels.flatMap((a,i)=>labels.flatMap((b,j)=>i===j?[]:[[a,b] as const]));
+    for (let mask=0; mask<(1<<edges.length); mask++) {
+      const dag = new DependencyDAG();
+      const outgoing = new Map(labels.map(label=>[label,[] as string[]]));
+      const incoming = new Map(labels.map(label=>[label,[] as string[]]));
+      for (let k=0; k<edges.length; k++) {
+        if (!(mask & (1<<k))) continue;
+        const [a,b] = edges[k]!;
+        outgoing.get(a)!.push(b);
+        incoming.get(b)!.push(a);
+      }
+      for (const label of labels) dag.setDependencies(parseCellRef(label), incoming.get(label)!.map(parseCellRef));
+      for (let i=0; i<labels.length; i++) for (let j=0; j<labels.length; j++) {
+        const source = labels[i]!, target = labels[j]!;
+        const paths: string[][] = [];
+        const visit = (path: string[]) => {
+          const last = path[path.length-1]!;
+          if (last === target) {paths.push(path); return;}
+          for (const next of outgoing.get(last)!) if (!path.includes(next)) visit([...path,next]);
+        };
+        visit([source]);
+        const got = dag.shortestDirectImpact(coords[i]!, coords[j]!);
+        if (paths.length === 0) assertEqual(got, undefined);
+        else {
+          const distance = Math.min(...paths.map(path=>path.length));
+          const tied = paths.filter(path=>path.length===distance).sort((a,b)=>a.join().localeCompare(b.join()));
+          assertDeepEqual(got,{path:tied[0],shortestPaths:Math.min(2,tied.length)});
+        }
+      }
+    }
+  });
+});
