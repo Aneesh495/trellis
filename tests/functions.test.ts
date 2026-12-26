@@ -320,3 +320,25 @@ describe("Functions: nearest decimal rounding exact integral boundaries", () => 
     ]) assertEqual(reg.call("ROUND", [value!,digits!], ctx), expected);
   });
 });
+
+describe("Functions: finite signed summation", () => {
+  it("retains residuals and recovers a finite sum after intermediate overflow", () => {
+    const max = Number.MAX_VALUE, tiny = Number.MIN_VALUE;
+    for (const [xs, expected] of [
+      [[1e16,1,-1e16],1],
+      [[-1e16,-1,1e16],-1],
+      [[max,max,-max],max],
+      [[-max,-max,max],-max],
+      [[max,max,-max,-max,tiny],tiny],
+      [[-max,-max,max,max,-tiny],-tiny],
+      [[max,max,-max,-max],0],
+      [[max,max,-max,2 ** 970],Infinity],
+      [[max,max,-max,2 ** 969],max]
+    ] as [number[],number][]) {
+      assertEqual(reg.call("SUM", [TMatrix.colVector(xs)], ctx), expected);
+    }
+    for (let i=-20;i<=20;i++) {
+      assertEqual(reg.call("SUM", [1e16, i, -1e16], ctx), i);
+    }
+  });
+});
