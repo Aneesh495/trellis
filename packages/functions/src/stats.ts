@@ -313,20 +313,28 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
       const x = toMatrix(args[1]!).flatten().map(coerceToNumber);
       if (y.length !== x.length || y.length === 0) throw TrellisError.numError();
 
-      const n = y.length;
-      let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0, sumY2 = 0;
-      for (let i = 0; i < n; i++) {
-        sumX += x[i]!;
-        sumY += y[i]!;
-        sumXY += x[i]! * y[i]!;
-        sumX2 += x[i]! * x[i]!;
-        sumY2 += y[i]! * y[i]!;
-      }
-
-      const num = n * sumXY - sumX * sumY;
-      const den = Math.sqrt((n * sumX2 - sumX * sumX) * (n * sumY2 - sumY * sumY));
+      if (x.some(v => !Number.isFinite(v)) || y.some(v => !Number.isFinite(v))) return NaN;
+      // Translate before scaling so a large common offset cannot erase
+      // variation. If even the subtraction overflows, scale the input first.
+      const centered = (values: number[]): number[] => {
+        let shifted = values.map(value => value - values[0]!);
+        if (shifted.some(value => !Number.isFinite(value))) {
+          const rawScale = values.reduce((a,b) => Math.max(a, Math.abs(b)), 0);
+          shifted = values.map(value => value / rawScale);
+        }
+        const scale = shifted.reduce((a,b) => Math.max(a, Math.abs(b)), 0);
+        if (scale === 0) return shifted;
+        const normalized = shifted.map(value => value / scale);
+        const mean = finiteMean(normalized);
+        return normalized.map(value => value - mean);
+      };
+      const a = centered(x), b = centered(y);
+      const xx = finiteMean(a.map(v => v*v));
+      const yy = finiteMean(b.map(v => v*v));
+      const den = Math.sqrt(xx) * Math.sqrt(yy);
       if (den === 0) throw TrellisError.divZero();
-      return num / den;
+      const num = finiteMean(a.map((v,i) => v*b[i]!));
+      return Math.max(-1, Math.min(1, num / den));
     }
   });
 
