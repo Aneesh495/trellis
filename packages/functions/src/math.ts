@@ -13,6 +13,48 @@ function shiftDecimal(x: number, d: number): number {
 }
 
 
+// Exact recovery for finite inputs whose compensated intermediate sum
+// crosses the binary64 range. Every finite value is an integer in units
+// of 2^-1074, including subnormals. Round only the final integer.
+function exactFiniteSum(nums: number[]): number {
+  const bits = new DataView(new ArrayBuffer(8));
+  let units = 0n;
+  for (const value of nums) {
+    bits.setFloat64(0, value, false);
+    const raw = bits.getBigUint64(0, false);
+    const exponent = Number((raw >> 52n) & 0x7ffn);
+    const fraction = raw & ((1n << 52n) - 1n);
+    const significand = exponent === 0 ? fraction : (1n << 52n) | fraction;
+    const magnitude = significand << BigInt(Math.max(0, exponent - 1));
+    units += (raw >> 63n) === 0n ? magnitude : -magnitude;
+  }
+  if (units === 0n) return 0;
+  const sign = units < 0n ? -1 : 1;
+  const magnitude = units < 0n ? -units : units;
+  const shift = Math.max(0, magnitude.toString(2).length - 53);
+  let rounded = magnitude >> BigInt(shift);
+  if (shift > 0) {
+    const remainder = magnitude - (rounded << BigInt(shift));
+    const half = 1n << BigInt(shift - 1);
+    if (remainder > half || (remainder === half && (rounded & 1n) !== 0n)) rounded += 1n;
+  }
+  return sign * (Number(rounded) * 2 ** (shift - 1074));
+}
+
+function compensatedSum(nums: number[]): number {
+  // Keep the prior behavior for explicit nonfinite operands.
+  if (nums.some(n => !Number.isFinite(n))) return nums.reduce((a,b) => a+b, 0);
+  let sum = 0, correction = 0;
+  for (const value of nums) {
+    const next = sum + value;
+    correction += Math.abs(sum) >= Math.abs(value)
+      ? (sum - next) + value : (value - next) + sum;
+    sum = next;
+  }
+  const total = sum + correction;
+  return Number.isFinite(total) ? total : exactFiniteSum(nums);
+}
+
 export function registerMathFunctions(reg: FunctionRegistry): void {
   // SUM
   reg.register({
@@ -23,11 +65,7 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
     description: "Calculates the sum of all numeric values across arguments and ranges",
     fn: (args) => {
       const nums = flattenNumericArgs(args);
-      let sum = 0;
-      for (let i = 0; i < nums.length; i++) {
-        sum += nums[i]!;
-      }
-      return sum;
+      return compensatedSum(nums);
     }
   });
 
