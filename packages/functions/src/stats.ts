@@ -6,6 +6,30 @@ import { FunctionRegistry, flattenNumericArgs, flattenAllArgs } from "./registry
 import { CellValue, PrimitiveValue, TMatrix, TrellisError, coerceToNumber } from "@trellis/core";
 import { matchesCriterion } from "./math.js";
 
+function finiteMean(nums: number[]): number {
+  // Keep the fast scale in ordinary finite data. Neumaier compensation
+  // preserves signed residuals; only an overflowing sum needs scaling.
+  if (nums.some(n => !Number.isFinite(n))) return nums.reduce((a,b)=>a+b,0) / nums.length;
+  let sum=0, correction=0;
+  for (const value of nums) {
+    const next=sum+value;
+    correction += Math.abs(sum)>=Math.abs(value) ? (sum-next)+value : (value-next)+sum;
+    sum=next;
+  }
+  const total=sum+correction;
+  if (Number.isFinite(total)) return total/nums.length;
+  let scale=0;
+  for (const value of nums) scale=Math.max(scale,Math.abs(value));
+  if (scale===0) return 0;
+  sum=0; correction=0;
+  for (const raw of nums) {
+    const value=raw/scale, next=sum+value;
+    correction += Math.abs(sum)>=Math.abs(value) ? (sum-next)+value : (value-next)+sum;
+    sum=next;
+  }
+  return ((sum+correction)/nums.length)*scale;
+}
+
 export function registerStatsFunctions(reg: FunctionRegistry): void {
   // AVERAGE
   reg.register({
@@ -17,9 +41,7 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const nums = flattenNumericArgs(args);
       if (nums.length === 0) throw TrellisError.divZero();
-      let sum = 0;
-      for (let i = 0; i < nums.length; i++) sum += nums[i]!;
-      return sum / nums.length;
+      return finiteMean(nums);
     }
   });
 
@@ -35,19 +57,17 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
       const criterion = args[1]!;
       const avgMat = args.length > 2 ? toMatrix(args[2]!).flatten() : rangeMat;
 
-      let sum = 0;
-      let count = 0;
+      const matched: number[] = [];
       for (let i = 0; i < rangeMat.length; i++) {
         if (matchesCriterion(rangeMat[i]!, criterion)) {
           const val = avgMat[i];
           if (typeof val === "number") {
-            sum += val;
-            count++;
+            matched.push(val);
           }
         }
       }
-      if (count === 0) throw TrellisError.divZero();
-      return sum / count;
+      if (matched.length === 0) throw TrellisError.divZero();
+      return finiteMean(matched);
     }
   });
 
