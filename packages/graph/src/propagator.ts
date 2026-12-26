@@ -5,15 +5,49 @@
 
 import { DependencyNode, keyToCoord } from "./node.js";
 import { SpatialRangeIndex } from "./spatial_index.js";
+import { TarjanCycleDetector } from "./tarjan.js";
 
 export interface CalculationPlan {
   readonly dirtyKeys: Set<string>;
   readonly waves: string[][];
   readonly orderedKeys: string[];
+  /** Legacy name: all unprocessed direct-edge nodes, not only cycle members. */
   readonly unreachedCyclicKeys: string[];
 }
 
+export interface CalculationDiagnostics extends CalculationPlan {
+  readonly cycleMemberKeys: string[];
+  readonly blockedByCycleKeys: string[];
+}
+
 export class DirtyPropagator {
+  /** Classify the residual induced direct-edge graph without changing scheduling. */
+  public computeCalculationDiagnostics(
+    mutatedRootKeys: string[],
+    nodes: Map<string, DependencyNode>,
+    spatialIndex: SpatialRangeIndex
+  ): CalculationDiagnostics {
+    const plan = this.computeCalculationPlan(mutatedRootKeys, nodes, spatialIndex);
+    const remaining = new Set(plan.unreachedCyclicKeys);
+    const induced = new Map<string, DependencyNode>();
+    for (const key of remaining) {
+      const original = nodes.get(key);
+      const copy = new DependencyNode(key, original?.coord ?? keyToCoord(key));
+      for (const dependent of original?.dependents ?? []) {
+        if (remaining.has(dependent)) copy.addDependent(dependent);
+      }
+      induced.set(key, copy);
+    }
+    const members = new Set(
+      new TarjanCycleDetector().detectCycles(induced).flatMap(cycle => cycle.componentKeys)
+    );
+    return {
+      ...plan,
+      cycleMemberKeys: Array.from(members).sort(),
+      blockedByCycleKeys: Array.from(remaining).filter(key => !members.has(key)).sort()
+    };
+  }
+
   /**
    * Propagates dirty state transitively from modified roots and computes an ordered calculation plan.
    */
@@ -112,7 +146,7 @@ export class DirtyPropagator {
       currentWave = nextWave;
     }
 
-    // Any remaining nodes in dirtyKeys with in-degree > 0 are part of unresolvable cycles
+    // The residual includes true cycle members and acyclic nodes downstream of cycles.
     const unreachedCyclicKeys: string[] = [];
     for (const [key, deg] of inDegrees.entries()) {
       if (deg > 0) {

@@ -158,3 +158,50 @@ describe("Graph: DependencyDAG and Incremental Wave Propagation", () => {
     assert(plan.dirtyKeys.has("D1"));
   });
 });
+
+
+describe("Graph: cycle residue diagnostics", () => {
+  it("separates the cycle core from blocked downstream cells", () => {
+    const dag = new DependencyDAG();
+    const [a, b, c, d] = ["A1", "B1", "C1", "D1"].map(name => parseCellRef(name));
+    dag.setDependencies(a!, [b!]);
+    dag.setDependencies(b!, [a!]);
+    dag.setDependencies(c!, [b!]);
+    dag.setDependencies(d!, [c!]);
+    const result = dag.planRecalculationDiagnostics([a!]);
+    assertDeepEqual(result.cycleMemberKeys, ["A1", "B1"]);
+    assertDeepEqual(result.blockedByCycleKeys, ["C1", "D1"]);
+    assertDeepEqual(result.unreachedCyclicKeys.slice().sort(), ["A1", "B1", "C1", "D1"]);
+    assertDeepEqual(result.orderedKeys, []);
+  });
+
+  it("matches a reachability oracle on all 512 three-vertex direct graphs", () => {
+    const names = ["A1", "B1", "C1"];
+    const coords = names.map(name => parseCellRef(name));
+    for (let mask = 0; mask < 512; mask++) {
+      const dag = new DependencyDAG();
+      const reach = Array.from({ length: 3 }, () => [false, false, false]);
+      for (let to = 0; to < 3; to++) {
+        const predecessors = [];
+        for (let from = 0; from < 3; from++) {
+          if (mask & (1 << (from * 3 + to))) {
+            predecessors.push(coords[from]!);
+            reach[from]![to] = true;
+          }
+        }
+        dag.setDependencies(coords[to]!, predecessors);
+      }
+      for (let via = 0; via < 3; via++)
+        for (let from = 0; from < 3; from++)
+          for (let to = 0; to < 3; to++)
+            reach[from]![to] = reach[from]![to]! || (reach[from]![via]! && reach[via]![to]!);
+      const cycles = names.filter((_, i) => reach[i]![i]);
+      const blocked = names.filter((_, i) => !reach[i]![i] &&
+        names.some((_, j) => reach[j]![j] && reach[j]![i]));
+      const result = dag.planRecalculationDiagnostics(coords);
+      assertDeepEqual(result.cycleMemberKeys, cycles);
+      assertDeepEqual(result.blockedByCycleKeys, blocked);
+      assertDeepEqual(result.unreachedCyclicKeys.slice().sort(), [...cycles, ...blocked].sort());
+    }
+  });
+});
