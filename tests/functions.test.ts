@@ -342,3 +342,27 @@ describe("Functions: finite signed summation", () => {
     }
   });
 });
+
+
+describe("Functions: centered finite least-squares slope", () => {
+  it("preserves a representable slope when raw moments overflow or cancel", () => {
+    const max=Number.MAX_VALUE, tiny=Number.MIN_VALUE;
+    for (const [x,y,expected] of [
+      [[1e12,1e12+1,1e12+2],[4,2,0],-2],
+      [[1e-300,2e-300,3e-300],[1e-300,2e-300,3e-300],1],
+      [[-max,0,max],[-max,0,max],1],
+      [[-max,0,max],[max,0,-max],-1],
+      [[tiny,2*tiny,3*tiny],[2*tiny,4*tiny,6*tiny],2],
+      [[1e200,2e200,3e200],[1e100,2e100,3e100],1e-100],
+      [[1e-200,2e-200,3e-200],[1e-100,2e-100,3e-100],1e100],
+      [[1,2,3],[7,7,7],0],
+      [[0,1,2,3],[2,1,4,3],0.6]
+    ] as [number[],number[],number][]) {
+      const actual = reg.call("SLOPE", [TMatrix.colVector(y), TMatrix.colVector(x)], ctx) as number;
+      assertEqual(Number.isFinite(actual), true);
+      if (expected === 0) assertEqual(actual, 0);
+      else assertCloseTo(actual / expected, 1, 1e-12);
+    }
+    assertEqual(reg.call("SLOPE", [TMatrix.colVector([1,2]), TMatrix.colVector([7,7])], ctx) instanceof TrellisError,true);
+  });
+});
