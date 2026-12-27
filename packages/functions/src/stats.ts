@@ -65,6 +65,46 @@ function finiteMidpoint(a: number, b: number): number {
   return Number.isFinite(sum) ? sum / 2 : a / 2 + b / 2;
 }
 
+// Exact covariance over represented binary64 inputs. Every finite value is
+// an integer multiple of 2^-1074. Thus n*sum(x*y)-sum(x)*sum(y) is an exact
+// integer in units of 2^-2148; round once after the final rational division.
+function exactCovariance(x: number[], y: number[], divisor: number): number {
+  if (x.some(v => !Number.isFinite(v)) || y.some(v => !Number.isFinite(v))) return NaN;
+  const bits = new DataView(new ArrayBuffer(8));
+  const units = (value: number): bigint => {
+    bits.setFloat64(0, value, false);
+    const raw = bits.getBigUint64(0, false);
+    const exponent = Number((raw >> 52n) & 0x7ffn);
+    const fraction = raw & ((1n << 52n) - 1n);
+    const significand = exponent === 0 ? fraction : (1n << 52n) | fraction;
+    const magnitude = significand << BigInt(Math.max(0, exponent - 1));
+    return raw >> 63n ? -magnitude : magnitude;
+  };
+  let sx = 0n, sy = 0n, sxy = 0n;
+  for (let i = 0; i < x.length; i++) {
+    const a = units(x[i]!), b = units(y[i]!);
+    sx += a;
+    sy += b;
+    sxy += a * b;
+  }
+  const n = BigInt(x.length);
+  const numerator = n * sxy - sx * sy;
+  if (numerator === 0n) return 0;
+  const magnitude = numerator < 0n ? -numerator : numerator;
+  const denominator = n * BigInt(divisor);
+  const integral = magnitude / denominator;
+  // Minimum representable binary64 quantum is 2^-1074, or 2^1074
+  // integer covariance units. For normal values retain 53 significand bits.
+  const shift = Math.max(1074, integral.toString(2).length - 53);
+  const quantum = denominator << BigInt(shift);
+  let rounded = magnitude / quantum;
+  const remainder = magnitude % quantum;
+  if (2n * remainder > quantum || (2n * remainder === quantum && (rounded & 1n) !== 0n)) {
+    rounded += 1n;
+  }
+  return (numerator < 0n ? -1 : 1) * Number(rounded) * 2 ** (shift - 2148);
+}
+
 export function registerStatsFunctions(reg: FunctionRegistry): void {
   // AVERAGE
   reg.register({
@@ -503,20 +543,7 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
       const arr1 = toMatrix(args[0]!).flatten().map(coerceToNumber);
       const arr2 = toMatrix(args[1]!).flatten().map(coerceToNumber);
       if (arr1.length !== arr2.length || arr1.length < 2) throw TrellisError.numError();
-      const n = arr1.length;
-      let sum1 = 0;
-      let sum2 = 0;
-      for (let i = 0; i < n; i++) {
-        sum1 += arr1[i]!;
-        sum2 += arr2[i]!;
-      }
-      const mean1 = sum1 / n;
-      const mean2 = sum2 / n;
-      let cov = 0;
-      for (let i = 0; i < n; i++) {
-        cov += (arr1[i]! - mean1) * (arr2[i]! - mean2);
-      }
-      return cov / (n - 1);
+      return exactCovariance(arr1, arr2, arr1.length - 1);
     }
   });
 
@@ -531,20 +558,7 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
       const arr1 = toMatrix(args[0]!).flatten().map(coerceToNumber);
       const arr2 = toMatrix(args[1]!).flatten().map(coerceToNumber);
       if (arr1.length !== arr2.length || arr1.length === 0) throw TrellisError.numError();
-      const n = arr1.length;
-      let sum1 = 0;
-      let sum2 = 0;
-      for (let i = 0; i < n; i++) {
-        sum1 += arr1[i]!;
-        sum2 += arr2[i]!;
-      }
-      const mean1 = sum1 / n;
-      const mean2 = sum2 / n;
-      let cov = 0;
-      for (let i = 0; i < n; i++) {
-        cov += (arr1[i]! - mean1) * (arr2[i]! - mean2);
-      }
-      return cov / n;
+      return exactCovariance(arr1, arr2, arr1.length);
     }
   });
 

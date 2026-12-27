@@ -464,3 +464,26 @@ describe("Functions: exact mean after overflowed cancellation", () => {
     }
   });
 });
+
+
+describe("Functions: exact finite covariance", () => {
+  it("retains offsets, mixed scales and subnormal rounding", () => {
+    const offset = 2 ** 53;
+    const a = TMatrix.rowVector([offset, offset + 2]);
+    assertEqual(reg.call("COVARIANCE.S", [a, a], ctx), 2);
+    assertEqual(reg.call("COVARIANCE.P", [a, a], ctx), 1);
+    const reverse = TMatrix.rowVector([offset + 2, offset]);
+    assertEqual(reg.call("COVARIANCE.S", [a, reverse], ctx), -2);
+    const flat = TMatrix.rowVector([Number.MAX_VALUE, Number.MAX_VALUE]);
+    const small = TMatrix.rowVector([1, 2]);
+    assertEqual(reg.call("COVARIANCE.S", [flat, small], ctx), 0);
+    assertEqual(reg.call("COVARIANCE.P", [flat, small], ctx), 0);
+    const huge = TMatrix.rowVector([-1e308, 1e308]);
+    const tiny = TMatrix.rowVector([-1e-308, 1e-308]);
+    assertEqual(reg.call("COVARIANCE.P", [huge, tiny], ctx), 1e308 * 1e-308);
+    assertEqual(reg.call("COVARIANCE.S", [huge, tiny], ctx), 2 * (1e308 * 1e-308));
+    const subnormal = TMatrix.rowVector([0, 2 * Number.MIN_VALUE]);
+    assertEqual(reg.call("COVARIANCE.S", [subnormal, TMatrix.rowVector([0, 1])], ctx), Number.MIN_VALUE);
+    assertEqual(reg.call("COVARIANCE.P", [subnormal, TMatrix.rowVector([0, 1])], ctx), 0);
+  });
+});
