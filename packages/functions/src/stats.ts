@@ -26,8 +26,10 @@ function finiteMean(nums: number[]): number {
 // Scaled residual norm avoids overflowing and underflowing squares.
 function finiteDeviation(nums: number[], denom: number, variance = false): number {
   if (nums.some(n => !Number.isFinite(n))) return NaN;
-  const mean = finiteMean(nums);
-  let deviations = nums.map(n => n - mean);
+  const anchor = nums[0]!;
+  const translated = nums.map(n => n - anchor);
+  const mean = finiteMean(translated);
+  let deviations = translated.map(n => n - mean);
   let inputScale = 1;
   if (deviations.some(n => !Number.isFinite(n))) {
     inputScale = nums.reduce((a,b)=>Math.max(a,Math.abs(b)),0);
