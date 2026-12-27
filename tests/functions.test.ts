@@ -647,3 +647,22 @@ describe("Functions: SUMPRODUCT shape contract", () => {
     assertEqual(reg.call("SUMPRODUCT", [row,row],ctx),30);
   });
 });
+
+
+describe("Functions: exact finite factorial", () => {
+  it("rounds each representable factorial once from exact integer products", () => {
+    for (let n=0; n<=170; n++) {
+      let exact=1n;
+      // Independent descending integer product, exact before Number conversion.
+      for (let k=n; k>1; k--) exact*=BigInt(k);
+      assertEqual(reg.call("FACT",[n],ctx),Number(exact));
+    }
+    assertEqual(reg.call("FACT",[28.9],ctx),3.0488834461171387e29);
+    assertEqual(reg.call("FACT",[170],ctx),7.257415615307999e306);
+    for (const n of [-1,171]) {
+      let error: unknown;
+      try { reg.call("FACT",[n],ctx); } catch (caught) { error=caught; }
+      assertEqual(error instanceof TrellisError && error.code==="#NUM!",true);
+    }
+  });
+});
