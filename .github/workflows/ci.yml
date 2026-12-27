@@ -40,6 +40,9 @@ jobs:
       - name: Run Full TypeScript Test Harness (160+ Tests)
         run: npm test
 
+      - name: Verify relocated exact polynomial source and CLI
+        run: bash scripts/verify-integer-polynomial-source.sh
+
       - name: Compile and Run C SIMD Kernel Tests
         run: |
           cd c

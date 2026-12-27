@@ -142,3 +142,30 @@ describe("TrellisCLI: Interactive REPL Evaluation", () => {
     assert(assignOut.includes("A1"), "Must format cell assignment");
   });
 });
+
+describe("TrellisCLI: Exact polynomial study", () => {
+  function run(...args: string[]) {
+    return spawnSync(process.execPath, ["--import", "tsx", "packages/cli/src/bin.ts", "polynomial", ...args],
+      { encoding: "utf8", timeout: 10000 });
+  }
+  it("prints exact normalization and comparison as JSON with no numeric rounding", () => {
+    const norm = run("normalize", "=9007199254740993*X");
+    assertEqual(norm.status, 0);
+    assertEqual(norm.stdout.trim(), '[{"x":1,"y":0,"coefficient":"9007199254740993"}]');
+    const equal = run("compare", "=(X+Y)^2", "=X^2+2*X*Y+Y^2");
+    assertEqual(equal.status, 0);
+    assertEqual(JSON.parse(equal.stdout).equivalent, true);
+    const diff = run("compare", "=9007199254740993*X", "=9007199254740992*X");
+    assertEqual(diff.status, 0);
+    assertEqual(JSON.parse(diff.stdout).witness.left, "9007199254740993");
+    assertEqual(JSON.parse(diff.stdout).witness.right, "9007199254740992");
+  });
+  it("rejects malformed requests and unsupported formulas without partial stdout", () => {
+    for (const args of [["normalize", "=A1"], ["normalize"], ["compare", "=X"], ["compare", "=X", "=Y", "extra"], ["unknown"]]) {
+      const result = run(...args);
+      assertEqual(result.status, 1);
+      assertEqual(result.stdout, "");
+      assert(result.stderr.includes("Polynomial analysis failed"));
+    }
+  });
+});

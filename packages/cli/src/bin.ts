@@ -7,6 +7,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { TrellisError } from "@trellis/core";
+import { normalizeIntegerPolynomial, compareIntegerPolynomials } from "@trellis/parser";
 import { runEvalCommand } from "./commands/eval.js";
 import { runConvertCommand } from "./commands/convert.js";
 import { runAuditCommand } from "./commands/audit.js";
@@ -50,6 +51,23 @@ async function main(): Promise<void> {
     const res = runEvalCommand({ formula, json: isJson, time: isTime });
     console.log(res.formattedOutput);
     if (res.value instanceof TrellisError) process.exitCode = 1;
+    return;
+  }
+
+  if (command === "polynomial") {
+    try {
+      const mode = args[1];
+      if (mode === "normalize" && args.length === 3) {
+        console.log(JSON.stringify(normalizeIntegerPolynomial(args[2]!)));
+      } else if (mode === "compare" && args.length === 4) {
+        console.log(JSON.stringify(compareIntegerPolynomials(args[2]!, args[3]!)));
+      } else {
+        throw new Error('Usage: trellis polynomial normalize "<formula>" | compare "<left>" "<right>"');
+      }
+    } catch (err) {
+      console.error(`Polynomial analysis failed: ${err instanceof Error ? err.message : String(err)}`);
+      process.exitCode = 1;
+    }
     return;
   }
 
@@ -138,6 +156,8 @@ Usage:
 Commands:
   trellis                       Start interactive terminal REPL
   trellis eval "<formula>"      Evaluate one-shot formula expression
+  trellis polynomial normalize "<formula>"   Normalize a bounded exact integer polynomial
+  trellis polynomial compare "<left>" "<right>"   Compare formal polynomials and report a witness
   trellis convert <in> <out>    Convert files across .csv, .json, and .trellis formats
   trellis audit [file]          Inspect formula graph for cycles and static diagnostics
   trellis bench                 Execute calculation throughput and columnar benchmarks
