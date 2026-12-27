@@ -685,3 +685,24 @@ describe("Functions: finite angle conversions", () => {
     assertEqual(reg.call("RADIANS", [0], ctx), 0);
   });
 });
+
+describe("Functions: finite paired dot product boundaries", () => {
+  it("retains an exact finite residual after overflowing and underflowing products", () => {
+    function check(a: number[], b: number[], expected: number): void {
+      assertEqual(reg.call("SUMPRODUCT", [TMatrix.rowVector(a), TMatrix.rowVector(b)], ctx), expected);
+      const matrix = reg.call("MMULT", [TMatrix.rowVector(a), TMatrix.colVector(b)], ctx) as TMatrix;
+      assertEqual(matrix.get(0, 0), expected);
+    }
+    const u = Number.MIN_VALUE;
+    check([1e308, -1e308, 1], [2, 2, 1], 1);
+    check([1e308, 1, -1e308], [2, 1, 2], 1);
+    check([u, u], [0.5, 0.5], u);
+    check([-u, -u], [0.5, 0.5], -u);
+    check([1e16, 1, -1e16], [1, 1, 1], 1);
+    check([1 + 2 ** -52, 1], [1 + 2 ** -52, -(1 + 2 ** -51)], 2 ** -104);
+    for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) {
+      const expected = Number(BigInt(a) * BigInt(b) - 2n * BigInt(a) + 3n * BigInt(b));
+      check([a, a, b], [b, -2, 3], expected);
+    }
+  });
+});

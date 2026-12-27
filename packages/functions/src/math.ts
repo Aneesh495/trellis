@@ -111,6 +111,54 @@ function exactFiniteProduct(nums: number[]): number {
   return sign * Number(rounded) * 2 ** quantum;
 }
 
+
+// Pairwise scalar reductions use the ordinary compensated dot product at
+// normal scales. If a product underflows/overflows, or nonzero products
+// cancel to zero, retain exact binary64 input units through the sum.
+function finitePairedDot(a: number[], b: number[]): number {
+  if (a.some(v => !Number.isFinite(v)) || b.some(v => !Number.isFinite(v))) {
+    let ordinary = 0;
+    for (let i = 0; i < a.length; i++) ordinary += a[i]! * b[i]!;
+    return ordinary;
+  }
+  let sum = 0, correction = 0, fragile = false, nonzero = false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!, y = b[i]!, p = x * y;
+    if (x !== 0 && y !== 0) {
+      nonzero = true;
+      if (!Number.isFinite(p) || Math.abs(p) < 2 ** -1022) { fragile = true; break; }
+    }
+    const next = sum + p;
+    if (!Number.isFinite(next)) { fragile = true; break; }
+    correction += Math.abs(sum) >= Math.abs(p) ? (sum-next)+p : (p-next)+sum;
+    sum = next;
+  }
+  const total = sum + correction;
+  if (!fragile && Number.isFinite(total) && (total !== 0 || !nonzero)) return total;
+
+  const bits = new DataView(new ArrayBuffer(8));
+  const units = (value: number): bigint => {
+    bits.setFloat64(0, value, false);
+    const raw = bits.getBigUint64(0, false);
+    const exponent = Number((raw >> 52n) & 0x7ffn);
+    const fraction = raw & ((1n << 52n)-1n);
+    const coefficient = exponent === 0 ? fraction : fraction | (1n << 52n);
+    const magnitude = coefficient << BigInt(Math.max(0, exponent-1));
+    return raw >> 63n ? -magnitude : magnitude;
+  };
+  let exact = 0n;
+  for (let i = 0; i < a.length; i++) exact += units(a[i]!) * units(b[i]!);
+  if (exact === 0n) return 0;
+  // The exact sum is an integer in 2^-2148 units. Round once to binary64.
+  const magnitude = exact < 0n ? -exact : exact;
+  const shift = Math.max(1074, magnitude.toString(2).length - 53);
+  const quantum = 1n << BigInt(shift);
+  let coefficient = magnitude / quantum;
+  const remainder = magnitude % quantum;
+  if (2n*remainder > quantum || (2n*remainder === quantum && (coefficient & 1n) !== 0n)) coefficient += 1n;
+  return (exact < 0n ? -1 : 1) * Number(coefficient) * 2 ** (shift-2148);
+}
+
 export function registerMathFunctions(reg: FunctionRegistry): void {
   // SUM
   reg.register({
@@ -610,6 +658,10 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
       }
       const matrices = arrays.map((a) => a.flatten());
       const count = matrices[0]!.length;
+      if (matrices.length === 2) {
+        const numeric = (items: PrimitiveValue[]): number[] => items.map(v => typeof v === "number" ? v : 0);
+        return finitePairedDot(numeric(matrices[0]!), numeric(matrices[1]!));
+      }
 
       let total = 0;
       for (let i = 0; i < count; i++) {
@@ -646,11 +698,12 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
       for (let r = 0; r < rowsA; r++) {
         const rowArr: PrimitiveValue[] = [];
         for (let c = 0; c < colsB; c++) {
-          let dot = 0;
+          const left: number[] = [], right: number[] = [];
           for (let k = 0; k < colsA; k++) {
-            dot += coerceToNumber(a.get(r, k)) * coerceToNumber(b.get(k, c));
+            left.push(coerceToNumber(a.get(r, k)));
+            right.push(coerceToNumber(b.get(k, c)));
           }
-          rowArr.push(dot);
+          rowArr.push(finitePairedDot(left, right));
         }
         res.push(rowArr);
       }
