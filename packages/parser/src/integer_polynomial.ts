@@ -103,3 +103,40 @@ export function normalizeIntegerPolynomial(formula: string): IntegerPolynomialTe
     x: Math.floor(key / STRIDE), y: key % STRIDE, coefficient: coefficient.toString()
   }));
 }
+
+export type IntegerPolynomialComparison =
+  | { readonly equivalent: true; readonly terms: IntegerPolynomialTerm[] }
+  | {
+      readonly equivalent: false;
+      readonly witness: { readonly x: number; readonly y: number; readonly left: string; readonly right: string };
+      readonly left: IntegerPolynomialTerm[];
+      readonly right: IntegerPolynomialTerm[];
+    };
+
+function evaluateIntegerTerms(terms: readonly IntegerPolynomialTerm[], x: bigint, y: bigint): bigint {
+  let result = 0n;
+  for (const t of terms) result += BigInt(t.coefficient) * x ** BigInt(t.x) * y ** BigInt(t.y);
+  return result;
+}
+
+/**
+ * Equality is formal equality over Z[X,Y]. For unequal supported expressions,
+ * search a fixed 17 by 17 grid; a degree <= 16 nonzero bivariate polynomial
+ * cannot vanish on the entire grid (apply the univariate root bound twice).
+ * No solver, random choice, workbook value, or floating-point approximation.
+ */
+export function compareIntegerPolynomials(leftFormula: string, rightFormula: string): IntegerPolynomialComparison {
+  const left = normalizeIntegerPolynomial(leftFormula);
+  const right = normalizeIntegerPolynomial(rightFormula);
+  if (left.length === right.length && left.every((t, i) =>
+    t.x === right[i].x && t.y === right[i].y && t.coefficient === right[i].coefficient
+  )) return { equivalent: true, terms: left };
+  for (let x = 0; x <= DEGREE; x++) {
+    for (let y = 0; y <= DEGREE; y++) {
+      const lv = evaluateIntegerTerms(left, BigInt(x), BigInt(y));
+      const rv = evaluateIntegerTerms(right, BigInt(x), BigInt(y));
+      if (lv !== rv) return { equivalent: false, witness: { x, y, left: lv.toString(), right: rv.toString() }, left, right };
+    }
+  }
+  throw new Error("Nonzero polynomial failed the exact root-bound witness invariant");
+}
