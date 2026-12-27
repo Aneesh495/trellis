@@ -54,8 +54,24 @@ function finiteDeviation(nums: number[], denom: number, variance = false): numbe
 // Evaluate the fitted line around the represented first abscissa rather
 // than subtracting a huge intercept from a huge slope product.
 function centeredPrediction(x: number[], y: number[], slope: number, target: number): number {
+  if (slope === 0) return finiteMean(y);
+  if (Number.isFinite(slope) && Number.isFinite(target) &&
+      x.every(Number.isFinite) && y.every(Number.isFinite)) {
+    // Evaluate the represented fitted slope and exact sample sums in
+    // binary64 units. Rounding x/y centers independently can erase a
+    // half-subnormal offset before it is multiplied by the slope.
+    const n = BigInt(x.length);
+    const bits = new DataView(new ArrayBuffer(8));
+    let sx = 0n, sy = 0n;
+    for (let i = 0; i < x.length; i++) {
+      sx += binary64Units(x[i]!, bits);
+      sy += binary64Units(y[i]!, bits);
+    }
+    const numerator = (sy << 1074n) +
+      binary64Units(slope, bits) * (n * binary64Units(target, bits) - sx);
+    return roundWideUnits(numerator, n);
+  }
   const centerY = finiteMean(y);
-  if (slope === 0) return centerY;
   const relative = x.map(value => value - x[0]!);
   const targetRelative = target - x[0]!;
   const meanX = finiteMean(x);
@@ -72,36 +88,22 @@ function finiteMidpoint(a: number, b: number): number {
   return Number.isFinite(sum) ? sum / 2 : a / 2 + b / 2;
 }
 
-// Exact covariance over represented binary64 inputs. Every finite value is
-// an integer multiple of 2^-1074. Thus n*sum(x*y)-sum(x)*sum(y) is an exact
-// integer in units of 2^-2148; round once after the final rational division.
-function exactCovariance(x: number[], y: number[], divisor: number): number {
-  if (x.some(v => !Number.isFinite(v)) || y.some(v => !Number.isFinite(v))) return NaN;
-  const bits = new DataView(new ArrayBuffer(8));
-  const units = (value: number): bigint => {
-    bits.setFloat64(0, value, false);
-    const raw = bits.getBigUint64(0, false);
-    const exponent = Number((raw >> 52n) & 0x7ffn);
-    const fraction = raw & ((1n << 52n) - 1n);
-    const significand = exponent === 0 ? fraction : (1n << 52n) | fraction;
-    const magnitude = significand << BigInt(Math.max(0, exponent - 1));
-    return raw >> 63n ? -magnitude : magnitude;
-  };
-  let sx = 0n, sy = 0n, sxy = 0n;
-  for (let i = 0; i < x.length; i++) {
-    const a = units(x[i]!), b = units(y[i]!);
-    sx += a;
-    sy += b;
-    sxy += a * b;
-  }
-  const n = BigInt(x.length);
-  const numerator = n * sxy - sx * sy;
+// Integer representation of every finite binary64 value in 2^-1074 units.
+function binary64Units(value: number, bits: DataView): bigint {
+  bits.setFloat64(0, value, false);
+  const raw = bits.getBigUint64(0, false);
+  const exponent = Number((raw >> 52n) & 0x7ffn);
+  const fraction = raw & ((1n << 52n) - 1n);
+  const significand = exponent === 0 ? fraction : (1n << 52n) | fraction;
+  const magnitude = significand << BigInt(Math.max(0, exponent - 1));
+  return raw >> 63n ? -magnitude : magnitude;
+}
+
+// Round a rational number in 2^-2148 units to binary64 once.
+function roundWideUnits(numerator: bigint, denominator: bigint): number {
   if (numerator === 0n) return 0;
   const magnitude = numerator < 0n ? -numerator : numerator;
-  const denominator = n * BigInt(divisor);
   const integral = magnitude / denominator;
-  // Minimum representable binary64 quantum is 2^-1074, or 2^1074
-  // integer covariance units. For normal values retain 53 significand bits.
   const shift = Math.max(1074, integral.toString(2).length - 53);
   const quantum = denominator << BigInt(shift);
   let rounded = magnitude / quantum;
@@ -110,6 +112,24 @@ function exactCovariance(x: number[], y: number[], divisor: number): number {
     rounded += 1n;
   }
   return (numerator < 0n ? -1 : 1) * Number(rounded) * 2 ** (shift - 2148);
+}
+
+// Exact covariance over represented binary64 inputs. Every finite value is
+// an integer multiple of 2^-1074. Thus n*sum(x*y)-sum(x)*sum(y) is an exact
+// integer in units of 2^-2148; round once after the final rational division.
+function exactCovariance(x: number[], y: number[], divisor: number): number {
+  if (x.some(v => !Number.isFinite(v)) || y.some(v => !Number.isFinite(v))) return NaN;
+  const bits = new DataView(new ArrayBuffer(8));
+  let sx = 0n, sy = 0n, sxy = 0n;
+  for (let i = 0; i < x.length; i++) {
+    const a = binary64Units(x[i]!, bits), b = binary64Units(y[i]!, bits);
+    sx += a;
+    sy += b;
+    sxy += a * b;
+  }
+  const n = BigInt(x.length);
+  const numerator = n * sxy - sx * sy;
+  return roundWideUnits(numerator, n * BigInt(divisor));
 }
 
 export function registerStatsFunctions(reg: FunctionRegistry): void {
