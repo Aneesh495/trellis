@@ -42,6 +42,10 @@ flowchart TD
     Server --> CRDT
 ```
 
+## Exact symbolic formula study
+
+The native parser offers a bounded [integer polynomial normalization API](docs/INTEGER_POLYNOMIAL_STUDY.md) for formal X/Y formulas, separate from spreadsheet runtime arithmetic.
+
 ## Highlights and Engineering Invariants
 
 - **Zero Runtime Dependencies**: The parser, stack bytecode VM, dependency DAG, spatial range index, columnar memory, CRDT sync engine, HTTP/WebSocket server, and Canvas2D grid renderer are built entirely without third-party runtime libraries.
