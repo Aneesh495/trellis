@@ -409,3 +409,24 @@ describe("Functions: finite conditional summation", () => {
     }
   });
 });
+
+describe("Functions: subnormal percentile and median midpoints", () => {
+  it("rounds adjacent midpoint ties once and preserves constant samples", () => {
+    const u=Number.MIN_VALUE, max=Number.MAX_VALUE;
+    for(let a=-8;a<=8;a++) for(let b=a;b<=8;b++){
+      const half=(a+b)/2;
+      const floor=Math.floor(half);
+      const rounded=half-floor===0.5 ? (floor%2===0?floor:floor+1) : half;
+      const normalized=(x: number)=>x===0?0:x;
+      const expected=normalized(rounded*u);
+      const row=TMatrix.rowVector([a*u,b*u]);
+      assertEqual(normalized(reg.call("MEDIAN",[row],ctx) as number),expected);
+      assertEqual(normalized(reg.call("PERCENTILE",[row,0.5],ctx) as number),expected);
+      assertEqual(normalized(reg.call("PERCENTILE.INC",[row,0.5],ctx) as number),expected);
+      assertEqual(normalized(reg.call("QUARTILE.INC",[row,2],ctx) as number),expected);
+    }
+    assertEqual(reg.call("PERCENTILE",[TMatrix.rowVector([u,u]),0.5],ctx),u);
+    assertEqual(reg.call("MEDIAN",[TMatrix.rowVector([max,max])],ctx),max);
+    assertEqual(reg.call("PERCENTILE",[TMatrix.rowVector([-max,max]),0.5],ctx),0);
+  });
+});

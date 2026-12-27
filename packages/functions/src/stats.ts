@@ -65,6 +65,13 @@ function centeredPrediction(x: number[], y: number[], slope: number, target: num
   return centerY + (Number.isFinite(delta) ? slope * delta : slope * target - slope * meanX);
 }
 
+// A midpoint must round the combined value, not a separately rounded
+// subnormal difference. Halve endpoints first only if their sum overflows.
+function finiteMidpoint(a: number, b: number): number {
+  const sum = a + b;
+  return Number.isFinite(sum) ? sum / 2 : a / 2 + b / 2;
+}
+
 export function registerStatsFunctions(reg: FunctionRegistry): void {
   // AVERAGE
   reg.register({
@@ -234,8 +241,7 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
         return nums[mid]!;
       }
       const lo = nums[mid - 1]!, hi = nums[mid]!;
-      // Same-sign finite endpoints can overflow in the naive sum.
-      return lo <= 0 && hi >= 0 ? (lo + hi) / 2 : lo + (hi - lo) / 2;
+      return finiteMidpoint(lo, hi);
     }
   });
 
@@ -311,7 +317,11 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
       const lower = Math.floor(rank);
       const upper = Math.ceil(rank);
       const weight = rank - lower;
-      return nums[lower]! * (1 - weight) + nums[upper]! * weight;
+      const a = nums[lower]!, b = nums[upper]!;
+      if (lower === upper || a === b) return a;
+      if (weight === 0.5) return finiteMidpoint(a, b);
+      const span = b - a;
+      return Number.isFinite(span) ? a + span * weight : a * (1 - weight) + b * weight;
     }
   });
 
