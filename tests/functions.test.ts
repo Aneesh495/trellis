@@ -666,3 +666,22 @@ describe("Functions: exact finite factorial", () => {
     }
   });
 });
+
+describe("Functions: finite angle conversions", () => {
+  it("keeps representable radian and degree conversions finite", () => {
+    for (const sign of [-1, 1]) {
+      const angle = sign * 1e308;
+      const rad = reg.call("RADIANS", [angle], ctx) as number;
+      assertEqual(Number.isFinite(rad), true);
+      assertCloseTo(rad / angle, Math.PI / 180, 1e-15);
+      const input = sign * 1e306;
+      const deg = reg.call("DEGREES", [input], ctx) as number;
+      assertEqual(Number.isFinite(deg), true);
+      assertCloseTo(deg / input, 180 / Math.PI, 1e-13);
+    }
+    assertCloseTo(reg.call("RADIANS", [180], ctx) as number, Math.PI, 1e-15);
+    assertCloseTo(reg.call("DEGREES", [Math.PI], ctx) as number, 180, 1e-13);
+    assertEqual(reg.call("DEGREES", [0], ctx), 0);
+    assertEqual(reg.call("RADIANS", [0], ctx), 0);
+  });
+});
