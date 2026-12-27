@@ -58,6 +58,59 @@ function compensatedSum(nums: number[]): number {
   return Number.isFinite(total) ? total : exactFiniteSum(nums);
 }
 
+
+// Rare exact fallback for finite products whose ordinary left-to-right
+// evaluation crosses the subnormal or overflow range. Decode each represented
+// input into an integer significand and binary exponent, multiply via a
+// balanced tree, and round only the final representation.
+function exactFiniteProduct(nums: number[]): number {
+  const bits = new DataView(new ArrayBuffer(8));
+  let exponent = 0;
+  let negative = false;
+  let factors: bigint[] = [];
+  for (const value of nums) {
+    bits.setFloat64(0, value, false);
+    const raw = bits.getBigUint64(0, false);
+    negative = negative !== ((raw >> 63n) !== 0n);
+    const field = Number((raw >> 52n) & 0x7ffn);
+    let coefficient = raw & ((1n << 52n) - 1n);
+    if (field !== 0) coefficient |= 1n << 52n;
+    if (coefficient === 0n) return 0;
+    exponent += field === 0 ? -1074 : field - 1075;
+    while ((coefficient & 1n) === 0n) {
+      coefficient >>= 1n;
+      exponent++;
+    }
+    if (coefficient !== 1n) factors.push(coefficient);
+  }
+  while (factors.length > 1) {
+    const next: bigint[] = [];
+    for (let i = 0; i < factors.length; i += 2) {
+      next.push(i + 1 < factors.length ? factors[i]! * factors[i + 1]! : factors[i]!);
+    }
+    factors = next;
+  }
+  const magnitude = factors[0] ?? 1n;
+  const top = magnitude.toString(2).length - 1 + exponent;
+  const sign = negative ? -1 : 1;
+  if (top > 1023) return sign * Infinity;
+  if (top < -1075) return sign * 0;
+  const quantum = Math.max(-1074, top - 52);
+  const shift = quantum - exponent;
+  let rounded: bigint;
+  if (shift <= 0) {
+    rounded = magnitude << BigInt(-shift);
+  } else {
+    const divisor = 1n << BigInt(shift);
+    rounded = magnitude / divisor;
+    const remainder = magnitude % divisor;
+    if (2n * remainder > divisor || (2n * remainder === divisor && (rounded & 1n) !== 0n)) {
+      rounded += 1n;
+    }
+  }
+  return sign * Number(rounded) * 2 ** quantum;
+}
+
 export function registerMathFunctions(reg: FunctionRegistry): void {
   // SUM
   reg.register({
@@ -82,9 +135,16 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const nums = flattenNumericArgs(args);
       if (nums.length === 0) return 0;
+      // Preserve explicit NaN/Infinity operand behavior; finite zero is
+      // absorbing regardless of where an otherwise overflowing prefix lies.
+      if (nums.some(n => !Number.isFinite(n))) return nums.reduce((a,b) => a*b, 1);
+      if (nums.some(n => n === 0)) return 0;
       let prod = 1;
-      for (let i = 0; i < nums.length; i++) {
-        prod *= nums[i]!;
+      for (const value of nums) {
+        prod *= value;
+        if (!Number.isFinite(prod) || Math.abs(prod) < 2 ** -1022) {
+          return exactFiniteProduct(nums);
+        }
       }
       return prod;
     }
