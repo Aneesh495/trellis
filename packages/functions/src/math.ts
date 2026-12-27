@@ -468,18 +468,18 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
 
       const flatRange = rangeMat.flatten();
       const flatSum = sumMat.flatten();
-      let sum = 0;
+      const matched: number[] = [];
 
       for (let i = 0; i < flatRange.length; i++) {
         const val = flatRange[i]!;
         if (matchesCriterion(val, criterion)) {
           const sumVal = flatSum[i];
           if (typeof sumVal === "number") {
-            sum += sumVal;
+            matched.push(sumVal);
           }
         }
       }
-      return sum;
+      return compensatedSum(matched);
     }
   });
 
@@ -501,7 +501,7 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
         criteriaPairs.push({ items: cRange, crit: args[i + 1]! });
       }
 
-      let total = 0;
+      const matched: number[] = [];
       for (let idx = 0; idx < flatSum.length; idx++) {
         let allMatch = true;
         for (const pair of criteriaPairs) {
@@ -512,10 +512,10 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
         }
         if (allMatch) {
           const v = flatSum[idx];
-          if (typeof v === "number") total += v;
+          if (typeof v === "number") matched.push(v);
         }
       }
-      return total;
+      return compensatedSum(matched);
     }
   });
 
