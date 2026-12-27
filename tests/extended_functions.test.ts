@@ -114,6 +114,16 @@ describe("Functions: Extended Statistics and Quantiles", () => {
     }
   });
 
+  it("preserves a finite normal quantile when the displacement alone overflows", () => {
+    const scale = 1e308;
+    const high = reg.call("NORM.INV", [0.9772498680518208, -scale, scale], ctx) as number;
+    const low = reg.call("NORM.INV", [0.0227501319481792, scale, scale], ctx) as number;
+    assertCloseTo(high / scale, 1, 1e-7);
+    assertCloseTo(low / scale, -1, 1e-7);
+    assertEqual(reg.call("NORM.INV", [0.5, scale, scale], ctx), scale);
+    assertEqual(reg.call("NORM.INV", [0.9772498680518208, scale, scale], ctx), Infinity);
+  });
+
   it("computes NORM.INV accurately inverting NORM.DIST CDF", () => {
     const mean = 100;
     const stdev = 15;
