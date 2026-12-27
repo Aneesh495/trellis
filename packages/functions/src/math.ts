@@ -16,7 +16,8 @@ function shiftDecimal(x: number, d: number): number {
 // Exact recovery for finite inputs whose compensated intermediate sum
 // crosses the binary64 range. Every finite value is an integer in units
 // of 2^-1074, including subnormals. Round only the final integer.
-function exactFiniteSum(nums: number[]): number {
+export function exactFiniteSum(nums: number[], divisor = 1): number {
+  if (!Number.isSafeInteger(divisor) || divisor < 1) throw new RangeError("Invalid finite sum divisor");
   const bits = new DataView(new ArrayBuffer(8));
   let units = 0n;
   for (const value of nums) {
@@ -31,12 +32,14 @@ function exactFiniteSum(nums: number[]): number {
   if (units === 0n) return 0;
   const sign = units < 0n ? -1 : 1;
   const magnitude = units < 0n ? -units : units;
-  const shift = Math.max(0, magnitude.toString(2).length - 53);
-  let rounded = magnitude >> BigInt(shift);
-  if (shift > 0) {
-    const remainder = magnitude - (rounded << BigInt(shift));
-    const half = 1n << BigInt(shift - 1);
-    if (remainder > half || (remainder === half && (rounded & 1n) !== 0n)) rounded += 1n;
+  const denominator = BigInt(divisor);
+  const integral = magnitude / denominator;
+  const shift = Math.max(0, integral.toString(2).length - 53);
+  const quantum = denominator << BigInt(shift);
+  let rounded = magnitude / quantum;
+  const remainder = magnitude % quantum;
+  if (2n * remainder > quantum || (2n * remainder === quantum && (rounded & 1n) !== 0n)) {
+    rounded += 1n;
   }
   return sign * (Number(rounded) * 2 ** (shift - 1074));
 }
