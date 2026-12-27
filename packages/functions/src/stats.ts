@@ -7,8 +7,8 @@ import { CellValue, PrimitiveValue, TMatrix, TrellisError, coerceToNumber } from
 import { matchesCriterion, exactFiniteSum } from "./math.js";
 
 function finiteMean(nums: number[]): number {
-  // Keep the fast scale in ordinary finite data. Neumaier compensation
-  // preserves signed residuals; only an overflowing sum needs scaling.
+  // Keep exact ordinary accumulations fast. A nonzero compensation can
+  // be lost if the sum is rounded before dividing by the number of terms.
   if (nums.some(n => !Number.isFinite(n))) return nums.reduce((a,b)=>a+b,0) / nums.length;
   let sum=0, correction=0;
   for (const value of nums) {
@@ -17,7 +17,7 @@ function finiteMean(nums: number[]): number {
     sum=next;
   }
   const total=sum+correction;
-  if (Number.isFinite(total)) return total/nums.length;
+  if (correction === 0 && Number.isFinite(total)) return total/nums.length;
   // Divide the exact integer accumulator before binary64 rounding. Scaling
   // by the largest input can underflow a small residual after cancellation.
   return exactFiniteSum(nums, nums.length);

@@ -501,3 +501,19 @@ describe("Functions: offset-invariant finite dispersion", () => {
     }
   });
 });
+
+describe("Functions: finite compensated mean before division", () => {
+  it("retains the exact residual through division even without overflow", () => {
+    const a = 2 ** 53;
+    for (const [values, expected] of [
+      [[a, 1, 0], 3002399751580331],
+      [[0, -1, -a], -3002399751580331],
+      [[a, 1, -a], 1 / 3],
+      [[1, 2, 3], 2]
+    ] as [number[], number][]) {
+      const row = TMatrix.rowVector(values);
+      assertEqual(reg.call("AVERAGE", [row], ctx), expected);
+      assertEqual(reg.call("AVERAGEIF", [TMatrix.rowVector([1, 1, 1]), 1, row], ctx), expected);
+    }
+  });
+});
