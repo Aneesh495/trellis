@@ -456,7 +456,11 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
     minArgs: 1,
     maxArgs: 1,
     description: "Converts radians to degrees",
-    fn: (args) => (coerceToNumber(args[0]!) * 180) / Math.PI
+    fn: (args) => {
+      const x = coerceToNumber(args[0]!);
+      const product = x * 180;
+      return Number.isFinite(x) && !Number.isFinite(product) ? x * (180 / Math.PI) : product / Math.PI;
+    }
   });
 
   reg.register({
@@ -465,7 +469,11 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
     minArgs: 1,
     maxArgs: 1,
     description: "Converts degrees to radians",
-    fn: (args) => (coerceToNumber(args[0]!) * Math.PI) / 180
+    fn: (args) => {
+      const x = coerceToNumber(args[0]!);
+      const product = x * Math.PI;
+      return Number.isFinite(x) && !Number.isFinite(product) ? x * (Math.PI / 180) : product / 180;
+    }
   });
 
   reg.register({
