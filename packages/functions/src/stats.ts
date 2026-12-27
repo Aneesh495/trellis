@@ -51,6 +51,20 @@ function finiteDeviation(nums: number[], denom: number, variance = false): numbe
   return variance ? deviation*deviation : deviation;
 }
 
+// Evaluate the fitted line around the represented first abscissa rather
+// than subtracting a huge intercept from a huge slope product.
+function centeredPrediction(x: number[], y: number[], slope: number, target: number): number {
+  const centerY = finiteMean(y);
+  if (slope === 0) return centerY;
+  const relative = x.map(value => value - x[0]!);
+  const targetRelative = target - x[0]!;
+  const meanX = finiteMean(x);
+  const delta = relative.every(Number.isFinite) && Number.isFinite(targetRelative)
+    ? targetRelative - finiteMean(relative)
+    : target - meanX;
+  return centerY + (Number.isFinite(delta) ? slope * delta : slope * target - slope * meanX);
+}
+
 export function registerStatsFunctions(reg: FunctionRegistry): void {
   // AVERAGE
   reg.register({
@@ -394,12 +408,7 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
       const y = toMatrix(args[0]!).flatten().map(coerceToNumber);
       const x = toMatrix(args[1]!).flatten().map(coerceToNumber);
       const slope = reg.call("SLOPE", args, {} as any) as number;
-      let sumY = 0, sumX = 0;
-      for (let i = 0; i < y.length; i++) {
-        sumY += y[i]!;
-        sumX += x[i]!;
-      }
-      return (sumY - slope * sumX) / y.length;
+      return centeredPrediction(x, y, slope, 0);
     }
   });
 
@@ -412,8 +421,9 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const targetX = coerceToNumber(args[0]!);
       const slope = reg.call("SLOPE", [args[1]!, args[2]!], {} as any) as number;
-      const intercept = reg.call("INTERCEPT", [args[1]!, args[2]!], {} as any) as number;
-      return intercept + slope * targetX;
+      const y = toMatrix(args[1]!).flatten().map(coerceToNumber);
+      const x = toMatrix(args[2]!).flatten().map(coerceToNumber);
+      return centeredPrediction(x, y, slope, targetX);
     }
   });
 
