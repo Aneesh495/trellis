@@ -556,3 +556,24 @@ describe("Functions: representable normal distribution tails and densities", () 
     assertCloseTo((reg.call("NORM.DIST",[4e-299,0,1e-300,false],ctx) as number)/1.463270250838277e-48,1,1e-12);
   });
 });
+
+
+describe("Functions: finite product range recovery", () => {
+  it("recovers finite products across intermediate overflow and subnormal rounding", () => {
+    const max = Number.MAX_VALUE, min = Number.MIN_VALUE;
+    for (const [values, expected] of [
+      [[max, 2, 0.5], max],
+      [[max, -2, 0.5], -max],
+      [[max, max, 0], 0],
+      [[min, 0.5, 2], min],
+      [[min, 1.5, 2], 3 * min],
+      [[-min, 0.5, 2], -min],
+      [[2 ** 1023, 2 ** 1023, 2 ** -1023, 2 ** -1023], 1],
+      [[2 ** -1022, 2 ** -1022, 2 ** 1022, 2 ** 1022], 1],
+      [[max, 2], Infinity],
+      [[min, 0.5], 0]
+    ] as [number[], number][]) {
+      assertEqual(reg.call("PRODUCT", values, ctx), expected);
+    }
+  });
+});
