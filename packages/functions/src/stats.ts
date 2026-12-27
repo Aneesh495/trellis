@@ -542,7 +542,15 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
       const mean = coerceToNumber(args[1]!);
       const stdev = coerceToNumber(args[2]!);
       if (prob <= 0 || prob >= 1 || stdev <= 0) throw TrellisError.numError();
-      return mean + normInvStandard(prob) * stdev;
+      const z = normInvStandard(prob);
+      const displacement = z * stdev;
+      // The unscaled displacement may overflow even when cancellation by
+      // a finite opposite-signed mean leaves a representable quantile.
+      if (!Number.isFinite(displacement) && Number.isFinite(z) &&
+          Number.isFinite(stdev) && Number.isFinite(mean)) {
+        return (mean / stdev + z) * stdev;
+      }
+      return mean + displacement;
     }
   });
 
