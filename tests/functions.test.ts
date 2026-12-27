@@ -487,3 +487,17 @@ describe("Functions: exact finite covariance", () => {
     assertEqual(reg.call("COVARIANCE.P", [subnormal, TMatrix.rowVector([0, 1])], ctx), 0);
   });
 });
+
+describe("Functions: offset-invariant finite dispersion", () => {
+  it("centers represented residuals before rounding the absolute mean", () => {
+    for (const a of [2 ** 53, -(2 ** 53) - 2, 1e16]) {
+      for (const values of [[a, a + 2], [a + 2, a], [0, 2]]) {
+        const row = TMatrix.rowVector(values);
+        assertEqual(reg.call("VAR.S", [row], ctx), 2);
+        assertEqual(reg.call("VAR.P", [row], ctx), 1);
+        assertCloseTo(reg.call("STDEV.S", [row], ctx) as number, Math.sqrt(2), 1e-14);
+        assertEqual(reg.call("STDEV.P", [row], ctx), 1);
+      }
+    }
+  });
+});
