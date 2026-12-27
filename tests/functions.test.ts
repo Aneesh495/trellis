@@ -536,3 +536,23 @@ describe("Functions: subnormal dispersion", () => {
     }
   });
 });
+
+
+describe("Functions: representable normal distribution tails and densities", () => {
+  it("preserves small lower tails and finite standardized extreme differences", () => {
+    assertEqual(reg.call("NORM.DIST", [0,0,1,true], ctx), 0.5);
+    for (const [z, expected] of [
+      [-1,0.15865525393145707],[-2,0.02275013194817922],
+      [-4,3.1671241833119965e-5],[-8,6.220960574271819e-16],
+      [-10,7.619853024160593e-24],[-20,2.7536241186063314e-89],
+      [-30,4.906713927148764e-198]
+    ]) {
+      const actual = reg.call("NORM.DIST", [z!,0,1,true], ctx) as number;
+      assertCloseTo(actual / expected!, 1, 1e-12);
+    }
+    const max=Number.MAX_VALUE;
+    assertCloseTo(reg.call("NORM.DIST", [max,-max,max,true], ctx) as number, 0.9772498680518208, 1e-14);
+    assertCloseTo((reg.call("NORM.DIST",[0,0,max,false],ctx) as number)/2.219190097936194e-309,1,1e-12);
+    assertCloseTo((reg.call("NORM.DIST",[4e-299,0,1e-300,false],ctx) as number)/1.463270250838277e-48,1,1e-12);
+  });
+});

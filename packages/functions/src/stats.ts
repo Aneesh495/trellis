@@ -514,12 +514,19 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
       const cumulative = Boolean(args[3]);
       if (stdev <= 0) throw TrellisError.numError();
 
-      const z = (x - mean) / stdev;
-      if (cumulative) {
-        return 0.5 * (1 + errorFunction(z / Math.SQRT2));
-      } else {
-        return (1 / (stdev * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * z * z);
+      const difference = x - mean;
+      const z = !Number.isFinite(difference) && Number.isFinite(x) &&
+        Number.isFinite(mean) && Number.isFinite(stdev)
+        ? x / stdev - mean / stdev : difference / stdev;
+      if (cumulative) return normalCdf(z);
+      // Combine scale and exponent before rounding when direct density
+      // intermediates would overflow or underflow.
+      const radial = Math.exp(-0.5 * z * z);
+      const scale = stdev * Math.sqrt(2 * Math.PI);
+      if (radial === 0 || !Number.isFinite(scale) || scale === 0) {
+        return Math.exp(-0.5 * z * z - Math.log(stdev) - 0.5 * Math.log(2 * Math.PI));
       }
+      return radial / scale;
     }
   });
 
@@ -687,21 +694,28 @@ function normInvStandard(p: number): number {
   );
 }
 
-/**
- * Abramowitz and Stegun numerical approximation for Gauss error function erf(x).
+/** Normal CDF: integrate the central series, and evaluate the positive
+ * survival probability directly with the Mills-ratio continued fraction
+ * in the tails. This avoids subtracting two almost equal numbers.
  */
-function errorFunction(x: number): number {
-  const sign = x >= 0 ? 1 : -1;
-  const absX = Math.abs(x);
-
-  const a1 = 0.254829592;
-  const a2 = -0.284496736;
-  const a3 = 1.421413741;
-  const a4 = -1.453152027;
-  const a5 = 1.061405429;
-  const p = 0.3275911;
-
-  const t = 1.0 / (1.0 + p * absX);
-  const y = 1.0 - ((((a5 * t + a4) * t + a3) * t + a2) * t + a1) * t * Math.exp(-absX * absX);
-  return sign * y;
+function normalCdf(z: number): number {
+  if (z === 0) return 0.5;
+  const x = Math.abs(z);
+  let tail: number;
+  if (x < 2) {
+    let term = x;
+    let sum = term;
+    for (let k = 1; k <= 32; k++) {
+      term *= -0.5 * x * x / k;
+      const add = term / (2 * k + 1);
+      sum += add;
+      if (Math.abs(add) <= Number.EPSILON * Math.abs(sum)) break;
+    }
+    tail = 0.5 - sum / Math.sqrt(2 * Math.PI);
+  } else {
+    let denominator = x;
+    for (let k = 128; k >= 1; k--) denominator = x + k / denominator;
+    tail = Math.exp(-0.5 * x * x - Math.log(denominator) - 0.5 * Math.log(2 * Math.PI));
+  }
+  return z < 0 ? tail : 1 - tail;
 }
