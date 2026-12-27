@@ -369,3 +369,21 @@ describe("Functions: centered finite least-squares slope", () => {
     assertEqual(error instanceof TrellisError && error.code === "#DIV/0!", true);
   });
 });
+
+
+describe("Functions: centered finite fitted-line evaluation", () => {
+  it("does not overflow a constant response or lose small centered predictions", () => {
+    const max=Number.MAX_VALUE;
+    const constant=TMatrix.colVector([max,max,max]);
+    const x=TMatrix.colVector([1,2,3]);
+    assertEqual(reg.call("INTERCEPT",[constant,x],ctx),max);
+    assertEqual(reg.call("FORECAST",[2,constant,x],ctx),max);
+    const offset=1e16;
+    const xs=TMatrix.colVector([offset,offset+2,offset+4]);
+    const ys=TMatrix.colVector([0.125,0.25,0.375]);
+    assertCloseTo(reg.call("FORECAST",[offset+2,ys,xs],ctx) as number,0.25,1e-15);
+    assertCloseTo(reg.call("FORECAST",[offset+6,ys,xs],ctx) as number,0.5,1e-15);
+    const fractional=TMatrix.colVector([0.1,0.2,0.3]);
+    assertCloseTo(reg.call("FORECAST",[offset+2,fractional,xs],ctx) as number,0.2,1e-15);
+  });
+});
