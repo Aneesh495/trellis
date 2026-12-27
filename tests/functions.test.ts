@@ -446,3 +446,21 @@ describe("Functions: non-midpoint subnormal percentile ties", () => {
     assertEqual(reg.call("QUARTILE.INC",[TMatrix.rowVector([u,3*u]),1],ctx),2*u);
   });
 });
+
+
+describe("Functions: exact mean after overflowed cancellation", () => {
+  it("divides represented finite sums before final binary64 rounding", () => {
+    const m=Number.MAX_VALUE, r=1e-100, u=Number.MIN_VALUE;
+    for(const [values, expected] of [
+      [[m,m,-m,-m,r],r/5],
+      [[-m,-m,m,m,-r],-r/5],
+      [[m,m,-m,-m,5*u],u],
+      [[m,m],m],
+      [[1,2,3],2]
+    ] as [number[],number][]) {
+      const cells=TMatrix.rowVector(values);
+      assertEqual(reg.call("AVERAGE",[cells],ctx),expected);
+      assertEqual(reg.call("AVERAGEIF",[TMatrix.rowVector(values.map(()=>1)),1,cells],ctx),expected);
+    }
+  });
+});

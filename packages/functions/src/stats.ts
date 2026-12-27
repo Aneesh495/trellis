@@ -4,7 +4,7 @@
 
 import { FunctionRegistry, flattenNumericArgs, flattenAllArgs } from "./registry.js";
 import { CellValue, PrimitiveValue, TMatrix, TrellisError, coerceToNumber } from "@trellis/core";
-import { matchesCriterion } from "./math.js";
+import { matchesCriterion, exactFiniteSum } from "./math.js";
 
 function finiteMean(nums: number[]): number {
   // Keep the fast scale in ordinary finite data. Neumaier compensation
@@ -18,16 +18,9 @@ function finiteMean(nums: number[]): number {
   }
   const total=sum+correction;
   if (Number.isFinite(total)) return total/nums.length;
-  let scale=0;
-  for (const value of nums) scale=Math.max(scale,Math.abs(value));
-  if (scale===0) return 0;
-  sum=0; correction=0;
-  for (const raw of nums) {
-    const value=raw/scale, next=sum+value;
-    correction += Math.abs(sum)>=Math.abs(value) ? (sum-next)+value : (value-next)+sum;
-    sum=next;
-  }
-  return ((sum+correction)/nums.length)*scale;
+  // Divide the exact integer accumulator before binary64 rounding. Scaling
+  // by the largest input can underflow a small residual after cancellation.
+  return exactFiniteSum(nums, nums.length);
 }
 
 // Scaled residual norm avoids overflowing and underflowing squares.
