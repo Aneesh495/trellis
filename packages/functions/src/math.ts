@@ -487,9 +487,11 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const n = Math.trunc(coerceToNumber(args[0]!));
       if (n < 0 || n > 170) throw TrellisError.numError();
-      let res = 1;
-      for (let i = 2; i <= n; i++) res *= i;
-      return res;
+      // The integer factorial is exact through the supported domain.
+      // Convert once, instead of rounding each multiplication to binary64.
+      let res = 1n;
+      for (let i = 2; i <= n; i++) res *= BigInt(i);
+      return Number(res);
     }
   });
 
