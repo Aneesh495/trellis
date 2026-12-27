@@ -611,3 +611,21 @@ describe("Functions: subnormal normal density intermediates", () => {
     assertCloseTo(reg.call("NORM.DIST",[0,0,1,false],ctx) as number,0.3989422804014327,1e-15);
   });
 });
+
+
+describe("Functions: percentile interpolation after cancellation", () => {
+  it("retains exact binary residuals for opposite-sign endpoints", () => {
+    const p = 2 ** -53, big = 2 ** 53;
+    for (const [a,b,k,expected] of [
+      [-big,1,1-p,-p],
+      [-1,big,p,p],
+      [-Number.MAX_VALUE,Number.MAX_VALUE,0.25,-Number.MAX_VALUE / 2],
+      [-Number.MAX_VALUE,Number.MAX_VALUE,0.75,Number.MAX_VALUE / 2],
+      [1,5,0.25,2],
+    ] as const) {
+      const row=TMatrix.rowVector([a,b]);
+      assertEqual(reg.call("PERCENTILE",[row,k],ctx),expected);
+      assertEqual(reg.call("PERCENTILE.INC",[row,k],ctx),expected);
+    }
+  });
+});
