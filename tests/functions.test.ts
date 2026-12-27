@@ -629,3 +629,21 @@ describe("Functions: percentile interpolation after cancellation", () => {
     }
   });
 });
+
+
+describe("Functions: SUMPRODUCT shape contract", () => {
+  it("rejects equal-size arrays with different rows or columns", () => {
+    const row = TMatrix.rowVector([1,2,3,4]);
+    const column = TMatrix.colVector([1,2,3,4]);
+    const square = new TMatrix([[1,2],[3,4]]);
+    for (const args of [[row,column],[square,row],[column,square],[square,square,row]]) {
+      let error: unknown;
+      try { reg.call("SUMPRODUCT", args, ctx); }
+      catch (caught) { error = caught; }
+      assertEqual(error instanceof TrellisError && error.code === "#VALUE!", true);
+    }
+    assertEqual(reg.call("SUMPRODUCT", [square,new TMatrix([[2,3],[4,5]])],ctx),40);
+    assertEqual(reg.call("SUMPRODUCT", [0,TMatrix.scalar(7)],ctx),0);
+    assertEqual(reg.call("SUMPRODUCT", [row,row],ctx),30);
+  });
+});

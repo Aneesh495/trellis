@@ -590,15 +590,16 @@ export function registerMathFunctions(reg: FunctionRegistry): void {
     maxArgs: -1,
     description: "Sums the products of corresponding array components",
     fn: (args) => {
-      const matrices = args.map((a) => toMatrix(a).flatten());
-      if (matrices.length === 0) return 0;
-      const count = matrices[0]!.length;
-
-      for (let m = 1; m < matrices.length; m++) {
-        if (matrices[m]!.length !== count) {
+      const arrays = args.map(toMatrix);
+      if (arrays.length === 0) return 0;
+      const first = arrays[0]!;
+      for (let m = 1; m < arrays.length; m++) {
+        if (arrays[m]!.rowCount !== first.rowCount || arrays[m]!.colCount !== first.colCount) {
           throw TrellisError.valueError("SUMPRODUCT array dimensions must match exactly");
         }
       }
+      const matrices = arrays.map((a) => a.flatten());
+      const count = matrices[0]!.length;
 
       let total = 0;
       for (let i = 0; i < count; i++) {
