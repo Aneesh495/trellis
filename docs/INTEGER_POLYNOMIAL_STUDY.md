@@ -6,4 +6,10 @@ Example: `=(X+Y)^2-X^2-Y^2` yields one term with X and Y exponents 1 and coeffic
 
 Intermediate total degree is bounded by 16, coefficients by 256 bits, input by 512 characters, and charged term products plus AST visits by 100,000. Rejection is conservative; a rejected expression could simplify to a supported polynomial. Unsupported functions, fractional literals, division, cell references and runtime coercion are not interpreted. This is not a claim about equivalence under floating-point spreadsheet evaluation, nor is it an automatic formula rewrite.
 
-The ordinary TypeScript harness compares 3,125 evaluations with direct integer arithmetic, tests exact cancellation beyond binary64 integer precision, and rejects invalid/control inputs. Further milestones will expose explicit bounded comparisons and replayable witnesses.
+The ordinary TypeScript harness compares 3,125 evaluations with direct integer arithmetic, tests exact cancellation beyond binary64 integer precision, and rejects invalid/control inputs.
+
+## Exact equality and inequality witnesses
+
+`compareIntegerPolynomials(left, right)` returns canonical terms for an equality, or both canonical term arrays and an integer witness (coordinates, exact left value, exact right value) for a difference. Equality is determined by the unique coefficient representation. To find a witness, it checks the fixed Cartesian grid of 0 through 16 in each variable. A nonzero polynomial of degree at most 16 cannot vanish at all grid points: first apply the univariate root bound to X for each Y, then apply it to the resulting coefficient polynomials in Y. This gives a deterministic 289-point upper bound independent of coefficient magnitude.
+
+A control constructed as the product of (Y-i) for i from 0 to 15 forces testing the last Y coordinate; the analogous X case forces the last X coordinate. Both yield the exact witness 16!, not a guessed numeric difference. Unsupported input throws rather than returning an unsound negative or affirmative comparison.
