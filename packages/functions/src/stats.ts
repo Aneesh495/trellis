@@ -349,18 +349,38 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
       const x = toMatrix(args[1]!).flatten().map(coerceToNumber);
       if (y.length !== x.length || y.length === 0) throw TrellisError.numError();
 
-      const n = y.length;
-      let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;
-      for (let i = 0; i < n; i++) {
-        sumX += x[i]!;
-        sumY += y[i]!;
-        sumXY += x[i]! * y[i]!;
-        sumX2 += x[i]! * x[i]!;
-      }
-
-      const den = n * sumX2 - sumX * sumX;
+      if (x.some(v => !Number.isFinite(v)) || y.some(v => !Number.isFinite(v))) return NaN;
+      // Translate before normalizing so large common offsets retain their
+      // representable variation. Power-of-two normalization avoids rounding
+      // the scale itself and makes the final exponent adjustment explicit.
+      const centered = (values: number[]): { points: number[]; exponent: number } => {
+        let shifted = values.map(v => v - values[0]!);
+        let exponent: number;
+        if (shifted.some(v => !Number.isFinite(v))) {
+          const max = values.reduce((a,b) => Math.max(a, Math.abs(b)), 0);
+          exponent = Math.min(1023, Math.floor(Math.log2(max)));
+          const scale = 2 ** exponent;
+          shifted = values.map(v => v / scale - values[0]! / scale);
+        } else {
+          const max = shifted.reduce((a,b) => Math.max(a, Math.abs(b)), 0);
+          exponent = max === 0 ? 0 : Math.min(1023, Math.floor(Math.log2(max)));
+          const scale = 2 ** exponent;
+          shifted = shifted.map(v => v / scale);
+        }
+        const mean = finiteMean(shifted);
+        return { points: shifted.map(v => v - mean), exponent };
+      };
+      const a = centered(x), b = centered(y);
+      const den = finiteMean(a.points.map(v => v * v));
       if (den === 0) throw TrellisError.divZero();
-      return (n * sumXY - sumX * sumY) / den;
+      const num = finiteMean(a.points.map((v,i) => v * b.points[i]!));
+      let result = num / den;
+      // Applying a scale ratio directly can overflow even when the final
+      // slope is finite; advance in representable exponent chunks instead.
+      let exponent = b.exponent - a.exponent;
+      while (exponent > 1023) { result *= 2 ** 1023; exponent -= 1023; }
+      while (exponent < -1022) { result *= 2 ** -1022; exponent += 1022; }
+      return result * 2 ** exponent;
     }
   });
 
