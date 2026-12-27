@@ -387,3 +387,25 @@ describe("Functions: centered finite fitted-line evaluation", () => {
     assertCloseTo(reg.call("FORECAST",[offset+2,fractional,xs],ctx) as number,0.2,1e-15);
   });
 });
+
+
+describe("Functions: finite conditional summation", () => {
+  it("uses the same compensated exact fallback as SUM on matched cells only", () => {
+    const max=Number.MAX_VALUE, tiny=Number.MIN_VALUE;
+    for (const [values, expected] of [
+      [[1e16,1,-1e16],1],
+      [[max,max,-max],max],
+      [[max,max,-max,-max,tiny],tiny],
+      [[-max,-max,max,max,-tiny],-tiny],
+      [[max,max],Infinity],
+      [[1,2,3],6]
+    ] as [number[],number][]) {
+      const labels=TMatrix.colVector([...values.map(()=>1),0,1]);
+      const valuesWithIgnored=TMatrix.colVector([...values,max,"ignored"]);
+      const second=TMatrix.colVector([...values.map(()=>2),2,0]);
+      assertEqual(reg.call("SUMIF",[labels,1,valuesWithIgnored],ctx),expected);
+      assertEqual(reg.call("SUMIFS",[valuesWithIgnored,labels,1,second,2],ctx),expected);
+      assertEqual(reg.call("SUMIF",[labels,3,valuesWithIgnored],ctx),0);
+    }
+  });
+});
