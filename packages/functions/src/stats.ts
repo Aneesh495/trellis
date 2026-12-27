@@ -380,30 +380,16 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
       const a = nums[lower]!, b = nums[upper]!;
       if (lower === upper || a === b) return a;
       if (weight === 0.5) return finiteMidpoint(a, b);
-      const span = b - a;
-      // In the subnormal interval, convert the exact endpoints to integer
-      // units before interpolating. Round the resulting value once to an
-      // even unit instead of rounding the tiny increment before addition.
-      if (Math.max(Math.abs(a), Math.abs(b)) <= 2 ** -1022) {
-        const u = Number.MIN_VALUE;
-        const representation = new DataView(new ArrayBuffer(8));
-        representation.setFloat64(0, weight);
-        const bits = representation.getBigUint64(0);
-        const exponent = Number((bits >> 52n) & 0x7ffn);
-        const mantissa = (bits & ((1n << 52n) - 1n)) | (exponent === 0 ? 0n : 1n << 52n);
-        const denominator = 1n << BigInt(exponent === 0 ? 1074 : 1075 - exponent);
-        const low = BigInt(a / u);
-        const high = BigInt(b / u);
-        const numerator = low * denominator + (high - low) * mantissa;
-        const negative = numerator < 0n;
-        const magnitude = negative ? -numerator : numerator;
-        let rounded = magnitude / denominator;
-        const remainder = magnitude % denominator;
-        if (2n * remainder > denominator || (2n * remainder === denominator && rounded % 2n === 1n)) {
-          rounded += 1n;
-        }
-        return (negative ? -Number(rounded) : Number(rounded)) * u;
+      // For finite represented endpoints and weight, interpolate exactly in
+      // 2^-2148 units. This avoids both overflowed spans and cancellation
+      // between a rounded increment and a large endpoint.
+      if (Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(weight)) {
+        const bits = new DataView(new ArrayBuffer(8));
+        const lo = binary64Units(a, bits), hi = binary64Units(b, bits);
+        const w = binary64Units(weight, bits);
+        return roundWideUnits((lo << 1074n) + (hi - lo) * w, 1n);
       }
+      const span = b - a;
       return Number.isFinite(span) ? a + span * weight : a * (1 - weight) + b * weight;
     }
   });
