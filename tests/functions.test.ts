@@ -577,3 +577,21 @@ describe("Functions: finite product range recovery", () => {
     }
   });
 });
+
+
+describe("Functions: exact affine forecast evaluation", () => {
+  it("retains half-subnormal predictor centers before combining the fitted line", () => {
+    const u = Number.MIN_VALUE;
+    for (const [xs, ys, intercept, target, expected] of [
+      [[0,u],[0,2*u],0,u,2*u],
+      [[u,2*u],[0,2*u],-2*u,2*u,2*u],
+      [[0,u],[2*u,0],2*u,0,2*u],
+      [[0,u],[0,2*u],0,2*u,4*u],
+      [[0,1],[1,3],1,2,5]
+    ] as [number[],number[],number,number,number][]) {
+      const x=TMatrix.rowVector(xs), y=TMatrix.rowVector(ys);
+      assertEqual(reg.call("INTERCEPT",[y,x],ctx),intercept);
+      assertEqual(reg.call("FORECAST",[target,y,x],ctx),expected);
+    }
+  });
+});
