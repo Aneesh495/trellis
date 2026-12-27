@@ -363,6 +363,9 @@ describe("Functions: centered finite least-squares slope", () => {
       if (expected === 0) assertEqual(actual, 0);
       else assertCloseTo(actual / expected, 1, 1e-12);
     }
-    assertEqual(reg.call("SLOPE", [TMatrix.colVector([1,2]), TMatrix.colVector([7,7])], ctx) instanceof TrellisError,true);
+    let error: unknown;
+    try { reg.call("SLOPE", [TMatrix.colVector([1,2]), TMatrix.colVector([7,7])], ctx); }
+    catch (caught) { error = caught; }
+    assertEqual(error instanceof TrellisError && error.code === "#DIV/0!", true);
   });
 });
