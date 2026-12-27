@@ -517,3 +517,22 @@ describe("Functions: finite compensated mean before division", () => {
     }
   });
 });
+
+
+describe("Functions: subnormal dispersion", () => {
+  it("centers tiny residuals before the mean rounds to a subnormal unit", () => {
+    const u = Number.MIN_VALUE;
+    for (let a=-8; a<=8; a++) {
+      for (let b=a; b<=8; b++) {
+        const delta=b-a, lo=Math.floor(delta/2);
+        const expected=(delta%2===0 || lo%2===0 ? lo : lo+1)*u;
+        for (const values of [[a*u,b*u],[b*u,a*u]]) {
+          const row=TMatrix.rowVector(values);
+          assertEqual(reg.call("STDEV.P",[row],ctx),expected);
+          assertEqual(reg.call("STDEV.S",[row],ctx),Math.round(delta/Math.SQRT2)*u);
+          assertEqual(reg.call("VAR.P",[row],ctx),0);
+        }
+      }
+    }
+  });
+});

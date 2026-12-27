@@ -28,9 +28,14 @@ function finiteDeviation(nums: number[], denom: number, variance = false): numbe
   if (nums.some(n => !Number.isFinite(n))) return NaN;
   const anchor = nums[0]!;
   const translated = nums.map(n => n - anchor);
-  const mean = finiteMean(translated);
-  let deviations = translated.map(n => n - mean);
-  let inputScale = 1;
+  // Center subnormal residuals in normal-range units before rounding.
+  // Otherwise a half-unit mean can round to zero before subtraction.
+  const residualMax = translated.reduce((a,b)=>Math.max(a,Math.abs(b)),0);
+  const minNormal = 2 ** -1022;
+  let inputScale = residualMax > 0 && residualMax < minNormal ? minNormal : 1;
+  const centeredInputs = inputScale === 1 ? translated : translated.map(n=>n/inputScale);
+  const mean = finiteMean(centeredInputs);
+  let deviations = centeredInputs.map(n=>n-mean);
   if (deviations.some(n => !Number.isFinite(n))) {
     inputScale = nums.reduce((a,b)=>Math.max(a,Math.abs(b)),0);
     const normalized = nums.map(n=>n/inputScale);
