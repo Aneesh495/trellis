@@ -595,3 +595,19 @@ describe("Functions: exact affine forecast evaluation", () => {
     }
   });
 });
+
+describe("Functions: subnormal normal density intermediates", () => {
+  it("retains finite densities when a Gaussian factor rounds subnormally", () => {
+    // Reference values calculated from the logarithmic density with
+    // the represented x and sigma; compare the relative error.
+    for (const [x,sigma,expected] of [
+      [3.86e-299,1e-300,1.1487008370543929e-24],
+      [3.859e-299,1e-300,1.6897517030457546e-24],
+      [3.86e-309,1e-310,1.1487008370493208e-14],
+      [3.85e-309,1e-310,5.425155181311266e-13],
+    ] as const) {
+      assertCloseTo((reg.call("NORM.DIST",[x,0,sigma,false],ctx) as number)/expected,1,1e-10);
+    }
+    assertCloseTo(reg.call("NORM.DIST",[0,0,1,false],ctx) as number,0.3989422804014327,1e-15);
+  });
+});

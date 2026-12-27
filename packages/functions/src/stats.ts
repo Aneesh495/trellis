@@ -543,7 +543,7 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
       // intermediates would overflow or underflow.
       const radial = Math.exp(-0.5 * z * z);
       const scale = stdev * Math.sqrt(2 * Math.PI);
-      if (radial === 0 || !Number.isFinite(scale) || scale === 0) {
+      if (radial < 2 ** -1022 || !Number.isFinite(scale) || scale < 2 ** -1022) {
         return Math.exp(-0.5 * z * z - Math.log(stdev) - 0.5 * Math.log(2 * Math.PI));
       }
       return radial / scale;
