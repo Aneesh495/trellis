@@ -430,3 +430,19 @@ describe("Functions: subnormal percentile and median midpoints", () => {
     assertEqual(reg.call("PERCENTILE",[TMatrix.rowVector([-max,max]),0.5],ctx),0);
   });
 });
+
+describe("Functions: non-midpoint subnormal percentile ties", () => {
+  it("rounds exact eighth-point interpolants before leaving integer units", () => {
+    const u=Number.MIN_VALUE;
+    for(let a=-8;a<=8;a++) for(let b=a;b<=8;b++) for(let k=1;k<8;k++){
+      const units=(a*(8-k)+b*k)/8;
+      const lo=Math.floor(units), delta=units-lo;
+      const rounded=delta<0.5?lo:delta>0.5?lo+1:lo%2===0?lo:lo+1;
+      const expected=rounded*u;
+      const row=TMatrix.rowVector([a*u,b*u]);
+      const actual=reg.call("PERCENTILE",[row,k/8],ctx) as number;
+      assertEqual(actual===0?0:actual,expected===0?0:expected);
+    }
+    assertEqual(reg.call("QUARTILE.INC",[TMatrix.rowVector([u,3*u]),1],ctx),2*u);
+  });
+});
