@@ -706,3 +706,47 @@ describe("Functions: finite paired dot product boundaries", () => {
     }
   });
 });
+
+
+describe("Functions: Finite integer order statistics", () => {
+  it("matches literal sorted ranks for bounded, wide and signed-zero inputs", () => {
+    let state = 0x8d31c3f2;
+    const next = () => { state=(Math.imul(state,1664525)+1013904223)>>>0; return state>>>24; };
+    for(const n of [511,512,513,1024,1025]) {
+      for(const offset of [-300,0,200,Number.MAX_SAFE_INTEGER-255,-Number.MAX_SAFE_INTEGER]) {
+        const values=Array.from({length:n},()=>offset+next());
+        const row=TMatrix.rowVector(values);
+        const sorted=values.slice().sort((a,b)=>a-b);
+        const low=sorted[Math.floor((n-1)/2)]!, high=sorted[Math.floor(n/2)]!;
+        assertEqual(reg.call("MEDIAN",[row],ctx),n%2?high:(low+high)/2);
+        assertEqual(reg.call("PERCENTILE",[row,0],ctx),sorted[0]!);
+        assertEqual(reg.call("PERCENTILE",[row,1],ctx),sorted[n-1]!);
+        if(Math.abs(offset)<1000) for(const k of [0.125,0.25,0.5,0.875]) {
+          const r=k*(n-1), a=sorted[Math.floor(r)]!, b=sorted[Math.ceil(r)]!;
+          const expected=a+(b-a)*(r-Math.floor(r));
+          assertEqual(reg.call("PERCENTILE",[row,k],ctx),expected);
+          assertEqual(reg.call("PERCENTILE.INC",[row,k],ctx),expected);
+        }
+      }
+    }
+    const wide=Array.from({length:1024},(_,i)=>i%2?1e100:-1e100);
+    assertEqual(reg.call("MEDIAN",[TMatrix.rowVector(wide)],ctx),0);
+    const zeros=Array.from({length:513},(_,i)=>i===256?-0:0);
+    // Stable sorting preserves the selected signed zero.
+    assertEqual(Object.is(reg.call("MEDIAN",[TMatrix.rowVector(zeros)],ctx),-0),true);
+    const values=Array.from({length:65536},()=>next());
+    const row=TMatrix.rowVector(values);
+    const reference=()=>{const a=values.slice().sort((x,y)=>x-y);return (a[32767]!+a[32768]!)/2;};
+    const expected=reference();
+    const timed=(fn:()=>unknown)=>{
+      const samples:number[]=[];
+      for(let i=0;i<5;i++){
+        const start=Date.now();
+        for(let repeat=0;repeat<12;repeat++) assertEqual(fn(),expected);
+        samples.push(Date.now()-start);
+      }
+      return samples.sort((a,b)=>a-b)[2]!;
+    };
+    console.log("65536-value median (12 calls) ms: literal sort="+timed(reference)+" complete registry="+timed(()=>reg.call("MEDIAN",[row],ctx)));
+  });
+});

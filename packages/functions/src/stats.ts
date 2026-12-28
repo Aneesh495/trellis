@@ -88,6 +88,44 @@ function finiteMidpoint(a: number, b: number): number {
   return Number.isFinite(sum) ? sum / 2 : a / 2 + b / 2;
 }
 
+// Bounded integral measurements need no full sort. Count exact ranks
+// while preserving the previous sort path for arbitrary binary64 values,
+// short ranges, and signed zeros whose stable ordering is observable.
+function orderPair(nums: number[], lower: number, upper: number): [number, number] {
+  if (nums.length >= 512 && Number.isInteger(lower) && Number.isInteger(upper)) {
+    let min = nums[0]!, max = min;
+    let bounded = true;
+    for (const value of nums) {
+      if (!Number.isSafeInteger(value) || Object.is(value, -0)) {
+        bounded = false;
+        break;
+      }
+      if (value < min) min = value;
+      if (value > max) max = value;
+      if (max - min > 255) {
+        bounded = false;
+        break;
+      }
+    }
+    if (bounded) {
+      const bins = new Uint32Array(256);
+      for (const value of nums) {
+        const i = value - min;
+        bins[i] = bins[i]! + 1;
+      }
+      let cumulative = 0;
+      let lo: number | undefined;
+      for (let bin = 0; bin <= max - min; bin++) {
+        cumulative += bins[bin]!;
+        if (lo === undefined && cumulative > lower) lo = min + bin;
+        if (cumulative > upper) return [lo!, min + bin];
+      }
+    }
+  }
+  nums.sort((a, b) => a - b);
+  return [nums[lower]!, nums[upper]!];
+}
+
 // Integer representation of every finite binary64 value in 2^-1074 units.
 function binary64Units(value: number, bits: DataView): bigint {
   bits.setFloat64(0, value, false);
@@ -294,14 +332,11 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
     maxArgs: -1,
     description: "Calculates the median of numbers",
     fn: (args) => {
-      const nums = flattenNumericArgs(args).sort((a, b) => a - b);
+      const nums = flattenNumericArgs(args);
       if (nums.length === 0) throw TrellisError.numError();
       const mid = Math.floor(nums.length / 2);
-      if (nums.length % 2 === 1) {
-        return nums[mid]!;
-      }
-      const lo = nums[mid - 1]!, hi = nums[mid]!;
-      return finiteMidpoint(lo, hi);
+      const [lo, hi] = orderPair(nums, Math.floor((nums.length - 1) / 2), mid);
+      return nums.length % 2 === 1 ? hi : finiteMidpoint(lo, hi);
     }
   });
 
@@ -367,17 +402,14 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
     maxArgs: 2,
     description: "Returns the k-th percentile of values in a range",
     fn: (args) => {
-      const nums = flattenNumericArgs([args[0]!]).sort((a, b) => a - b);
+      const nums = flattenNumericArgs([args[0]!]);
       const k = coerceToNumber(args[1]!);
       if (nums.length === 0 || k < 0 || k > 1) throw TrellisError.numError();
-      if (k === 0) return nums[0]!;
-      if (k === 1) return nums[nums.length - 1]!;
-
       const rank = k * (nums.length - 1);
       const lower = Math.floor(rank);
       const upper = Math.ceil(rank);
       const weight = rank - lower;
-      const a = nums[lower]!, b = nums[upper]!;
+      const [a, b] = orderPair(nums, lower, upper);
       if (lower === upper || a === b) return a;
       if (weight === 0.5) return finiteMidpoint(a, b);
       // For finite represented endpoints and weight, interpolate exactly in
