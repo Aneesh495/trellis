@@ -222,6 +222,8 @@ export function registerDateTimeFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       let currentSerial = Math.trunc(coerceToNumber(args[0]!));
       let daysRemaining = Math.trunc(coerceToNumber(args[1]!));
+      // Validate the original date, including a zero-day request which never enters the loop.
+      serialToDate(currentSerial);
       const holidays = new Set<number>();
 
       if (args.length > 2 && args[2]) {
