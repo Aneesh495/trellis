@@ -61,7 +61,28 @@ double trellis_vector_mean_f64(const double* data, size_t length) {
   if (data == NULL || length == 0) {
     return 0.0;
   }
-  return trellis_vector_sum_f64(data, length) / (double)length;
+  double total = trellis_vector_sum_f64(data, length);
+  if (isfinite(total)) {
+    return total / (double)length;
+  }
+
+  /* An overflowing finite sum need not imply an overflowing mean.
+   * Normalize finite inputs before reducing; keep existing nonfinite semantics. */
+  double scale = 0.0;
+  for (size_t i = 0; i < length; ++i) {
+    if (!isfinite(data[i])) return total / (double)length;
+    scale = fmax(scale, fabs(data[i]));
+  }
+  if (scale == 0.0) return 0.0;
+  double sum = 0.0, compensation = 0.0;
+  for (size_t i = 0; i < length; ++i) {
+    double x = data[i] / scale;
+    double next = sum + x;
+    compensation += fabs(sum) >= fabs(x) ? (sum - next) + x : (x - next) + sum;
+    sum = next;
+  }
+  double normalized = (sum + compensation) / (double)length;
+  return scale * fmin(1.0, fmax(-1.0, normalized));
 }
 
 double trellis_vector_min_f64(const double* data, size_t length) {
@@ -149,13 +170,23 @@ double trellis_vector_variance_f64(const double* data, size_t length, int sample
   }
 
   double mean = trellis_vector_mean_f64(data, length);
-  double sum_sq_diff = 0.0;
-
-  for (size_t i = 0; i < length; i++) {
+  if (!isfinite(mean)) return NAN;
+  double scale = 0.0;
+  for (size_t i = 0; i < length; ++i) {
     double diff = data[i] - mean;
-    sum_sq_diff += diff * diff;
+    if (isnan(diff)) return NAN;
+    if (isinf(diff)) return INFINITY;
+    scale = fmax(scale, fabs(diff));
   }
+  if (scale == 0.0) return 0.0;
 
+  /* Reduce scaled squared deviations, applying the denominator before
+   * rescaling. A finite population variance must not overflow its sum. */
+  double squares = 0.0;
+  for (size_t i = 0; i < length; ++i) {
+    double diff = (data[i] - mean) / scale;
+    squares += diff * diff;
+  }
   size_t divisor = sample ? (length - 1) : length;
-  return sum_sq_diff / (double)divisor;
+  return scale * (scale * (squares / (double)divisor));
 }
