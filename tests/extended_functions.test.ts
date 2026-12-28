@@ -240,3 +240,19 @@ describe("Financial formula small-rate numerical limits", () => {
     }
   });
 });
+
+describe("Functions: Normal quantile affine residual", () => {
+  it("retains the exact represented affine residual after quantile cancellation", () => {
+    for (const [p, scale] of [[0.9,7],[0.99,5],[0.3,5],[0.001,3],[0.8,3]]) {
+      const z = reg.call("NORM.INV", [p!, 0, 1], ctx) as number;
+      const rounded = z * scale!;
+      const split = (2 ** 27 + 1) * z;
+      const high = split - (split - z), low = z - high;
+      // Independent two-product residual. Both split products are exact for
+      // these small integer scales, and the first subtraction is exact.
+      const residual = (high * scale! - rounded) + low * scale!;
+      assert(residual !== 0, "Fixture must exercise cancellation");
+      assertEqual(reg.call("NORM.INV", [p!, -rounded, scale!], ctx), residual);
+    }
+  });
+});
