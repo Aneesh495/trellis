@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
+#include <float.h>
 #include <assert.h>
 #include <string.h>
 
@@ -97,9 +98,30 @@ static void test_crc32c(void) {
   printf("PASS: Castagnoli CRC32-C checksums verified.\n");
 }
 
+
+static void test_finite_mean_and_variance_at_large_scale(void) {
+  double repeated[] = {DBL_MAX, DBL_MAX};
+  double balanced[] = {1e154, -1e154};
+  double offset[] = {1e154, 1e154, 1e154, 1e154};
+  printf("Testing finite large-scale vector mean and variance...\n");
+  fflush(stdout);
+  double mean = trellis_vector_mean_f64(repeated, 2);
+  if (!isfinite(mean) || mean != DBL_MAX) {
+    fprintf(stderr,"large finite mean failed: %g\n",mean); exit(1);
+  }
+  double var = trellis_vector_variance_f64(balanced, 2, 0);
+  if (!isfinite(var) || fabs(var / 1e308 - 1.0) > 1e-14) {
+    fprintf(stderr,"large finite population variance failed: %g\n",var); exit(1);
+  }
+  assert(isinf(trellis_vector_variance_f64(balanced, 2, 1)));
+  assert(trellis_vector_variance_f64(repeated, 2, 0) == 0.0);
+  assert(trellis_vector_variance_f64(offset, 4, 1) == 0.0);
+}
+
 int main(void) {
   printf("=== Trellis Native C Verification Suite ===\n");
   test_vector_aggregates();
+  test_finite_mean_and_variance_at_large_scale();
   test_matrix_operations();
   test_crc32c();
   printf("ALL NATIVE TESTS PASSED (3/3 suites clean).\n");
