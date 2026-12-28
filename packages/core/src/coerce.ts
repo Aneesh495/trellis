@@ -160,33 +160,26 @@ export function coerceToDate(value: CellValue): Date {
  * Converts a Date object into an Excel serial day number.
  */
 export function dateToSerial(date: Date): number {
-  const utcMillis = Date.UTC(
-    date.getUTCFullYear(),
-    date.getUTCMonth(),
-    date.getUTCDate(),
-    date.getUTCHours(),
-    date.getUTCMinutes(),
-    date.getUTCSeconds(),
-    date.getUTCMilliseconds()
-  );
-  let serial = utcMillis / MILLISECONDS_PER_DAY + EXCEL_EPOCH_OFFSET_DAYS;
-  // Historical 1900 leap year bug compensation (day 60 = 1900-02-29)
-  if (serial > 60) {
-    serial += 1;
-  }
-  return serial;
+  const utcMillis = date.getTime();
+  if (!Number.isFinite(utcMillis)) throw TrellisError.numError("Invalid date");
+  const serial = utcMillis / MILLISECONDS_PER_DAY + EXCEL_EPOCH_OFFSET_DAYS;
+  // The 1899-12-30 offset already includes the phantom day for modern dates.
+  // Before March 1, 1900 subtract one; serial 60 is reserved for the phantom.
+  return serial < 61 ? serial - 1 : serial;
 }
 
 /**
  * Converts an Excel serial day number into a JavaScript Date object.
  */
 export function serialToDate(serial: number): Date {
-  let adjustedSerial = serial;
-  if (adjustedSerial > 60) {
-    adjustedSerial -= 1;
-  }
+  if (!Number.isFinite(serial)) throw TrellisError.numError("Invalid date serial");
+  // JavaScript cannot represent 1900-02-29. Map the phantom serial day
+  // to February 28 while preserving its fractional time, rather than shifting modern dates.
+  const adjustedSerial = serial < 60 ? serial + 1 : serial;
   const utcMillis = Math.round((adjustedSerial - EXCEL_EPOCH_OFFSET_DAYS) * MILLISECONDS_PER_DAY);
-  return new Date(utcMillis);
+  const result = new Date(utcMillis);
+  if (!Number.isFinite(result.getTime())) throw TrellisError.numError("Date serial outside supported range");
+  return result;
 }
 
 /**
@@ -227,6 +220,9 @@ export function compareValues(a: CellValue, b: CellValue): number {
   if (a instanceof Date && b instanceof Date) {
     return a.getTime() - b.getTime();
   }
+
+  if (a instanceof Date && typeof b === "number") return dateToSerial(a) - b;
+  if (typeof a === "number" && b instanceof Date) return a - dateToSerial(b);
 
   if (typeof a === "string" && typeof b === "string") {
     return a.localeCompare(b, undefined, { sensitivity: "accent" });
