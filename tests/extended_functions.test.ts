@@ -41,6 +41,15 @@ describe("Functions: Extended Financial Schedules", () => {
 });
 
 describe("Functions: Extended DateTime Conventions", () => {
+  it("validates the starting date even for zero working days", () => {
+    for (const invalid of [Infinity, -Infinity, 1e12, -1e12]) {
+      let failure: unknown;
+      try { failure = reg.call("WORKDAY", [invalid, 0], ctx); } catch (error) { failure = error; }
+      assert(failure instanceof TrellisError, "Expected numeric error for invalid starting serial");
+    }
+    const saturday = dateToSerial(new Date(Date.UTC(2025, 0, 11)));
+    assertEqual(reg.call("WORKDAY", [saturday + 0.75, 0], ctx), saturday);
+  });
   it("calculates WORKDAY advancing past weekends and holidays", () => {
     // Serial date for a Friday
     const friday = dateToSerial(new Date(Date.UTC(2025, 0, 10))); // Friday Jan 10, 2025
