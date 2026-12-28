@@ -581,14 +581,16 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
       const stdev = coerceToNumber(args[2]!);
       if (prob <= 0 || prob >= 1 || stdev <= 0) throw TrellisError.numError();
       const z = normInvStandard(prob);
-      const displacement = z * stdev;
-      // The unscaled displacement may overflow even when cancellation by
-      // a finite opposite-signed mean leaves a representable quantile.
-      if (!Number.isFinite(displacement) && Number.isFinite(z) &&
-          Number.isFinite(stdev) && Number.isFinite(mean)) {
-        return (mean / stdev + z) * stdev;
+      if (Number.isFinite(z) && Number.isFinite(stdev) && Number.isFinite(mean)) {
+        // Form the represented affine quantile in exact 2^-2148 units,
+        // rounding only after addition; finite cancellation and overflow of
+        // the isolated product are both handled by the same accumulator.
+        const bits = new DataView(new ArrayBuffer(8));
+        const numerator = (binary64Units(mean, bits) << 1074n) +
+          binary64Units(z, bits) * binary64Units(stdev, bits);
+        return roundWideUnits(numerator, 1n);
       }
-      return mean + displacement;
+      return mean + z * stdev;
     }
   });
 
