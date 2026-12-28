@@ -16,6 +16,8 @@ import {
   coerceToString,
   coerceToBoolean,
   coerceToDate,
+  dateToSerial,
+  serialToDate,
   compareValues,
   valuesEqual,
   TMatrix,
@@ -271,5 +273,25 @@ describe("Core: exact synthetic rectangle multiplicity", () => {
       assertEqual(got.weighted,source.reduce((sum,r)=>sum+rangeCellCount(r),0));
       assertDeepEqual(rangeCoverage(source.slice().reverse()),got);
     }
+  });
+});
+
+describe("Core: Excel serial day anchors and mixed date-number ordering", () => {
+  it("uses exact epoch anchors on both sides of the phantom leap day", () => {
+    assertEqual(dateToSerial(new Date("1900-01-01T00:00:00.000Z")), 1);
+    assertEqual(dateToSerial(new Date("1900-02-28T12:00:00.000Z")), 59.5);
+    assertEqual(dateToSerial(new Date("1900-03-01T00:00:00.000Z")), 61);
+    assertEqual(dateToSerial(new Date("1970-01-01T00:00:00.000Z")), 25569);
+    assertEqual(serialToDate(59.5).toISOString(), "1900-02-28T12:00:00.000Z");
+    assertEqual(serialToDate(61).toISOString(), "1900-03-01T00:00:00.000Z");
+    assertEqual(serialToDate(25569).toISOString(), "1970-01-01T00:00:00.000Z");
+  });
+  it("compares date objects with numeric serials instead of equating all dates and numbers", () => {
+    const day = new Date("2026-12-28T00:00:00.000Z");
+    const serial = dateToSerial(day);
+    assert(valuesEqual(day, serial));
+    assert(compareValues(day, serial + 1) < 0);
+    assert(compareValues(serial - 1, day) < 0);
+    assert(compareValues(day, serial - 1) > 0);
   });
 });
