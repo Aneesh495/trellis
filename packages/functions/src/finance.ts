@@ -166,8 +166,9 @@ export function registerFinanceFunctions(reg: FunctionRegistry): void {
         return -(pv + fv) / nper;
       }
 
-      const pvif = Math.pow(1 + rate, nper);
-      let pmt = (rate / (pvif - 1)) * -(pv * pvif + fv);
+      const growth = rate > -1 ? Math.expm1(nper * Math.log1p(rate)) : Math.pow(1 + rate, nper) - 1;
+      const pvif = rate > -1 ? Math.exp(nper * Math.log1p(rate)) : Math.pow(1 + rate, nper);
+      let pmt = (rate / growth) * -(pv * pvif + fv);
       if (type === 1) {
         pmt /= 1 + rate;
       }
@@ -193,8 +194,9 @@ export function registerFinanceFunctions(reg: FunctionRegistry): void {
         return -pmt * nper - fv;
       }
 
-      const pvif = Math.pow(1 + rate, nper);
-      return -(((1 / pvif) * (fv * rate - (pmt * (1 + rate * type) * (1 - pvif)))) / rate);
+      const growth = rate > -1 ? Math.expm1(nper * Math.log1p(rate)) : Math.pow(1 + rate, nper) - 1;
+      const pvif = rate > -1 ? Math.exp(nper * Math.log1p(rate)) : Math.pow(1 + rate, nper);
+      return -(fv + pmt * (1 + rate * type) * (growth / rate)) / pvif;
     }
   });
 
@@ -216,8 +218,9 @@ export function registerFinanceFunctions(reg: FunctionRegistry): void {
         return -pv - pmt * nper;
       }
 
-      const pvif = Math.pow(1 + rate, nper);
-      return -(pv * pvif + (pmt * (1 + rate * type) * (pvif - 1)) / rate);
+      const growth = rate > -1 ? Math.expm1(nper * Math.log1p(rate)) : Math.pow(1 + rate, nper) - 1;
+      const pvif = rate > -1 ? Math.exp(nper * Math.log1p(rate)) : Math.pow(1 + rate, nper);
+      return -(pv * pvif + pmt * (1 + rate * type) * (growth / rate));
     }
   });
 
@@ -256,7 +259,7 @@ export function registerFinanceFunctions(reg: FunctionRegistry): void {
       const nominalRate = coerceToNumber(args[0]!);
       const npery = Math.trunc(coerceToNumber(args[1]!));
       if (nominalRate <= 0 || npery < 1) throw TrellisError.numError();
-      return Math.pow(1 + nominalRate / npery, npery) - 1;
+      return Math.expm1(npery * Math.log1p(nominalRate / npery));
     }
   });
 
@@ -270,7 +273,7 @@ export function registerFinanceFunctions(reg: FunctionRegistry): void {
       const effectRate = coerceToNumber(args[0]!);
       const npery = Math.trunc(coerceToNumber(args[1]!));
       if (effectRate <= 0 || npery < 1) throw TrellisError.numError();
-      return npery * (Math.pow(effectRate + 1, 1 / npery) - 1);
+      return npery * Math.expm1(Math.log1p(effectRate) / npery);
     }
   });
 

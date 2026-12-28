@@ -216,3 +216,27 @@ describe("Exact finite combination arithmetic", () => {
     assertEqual(reg.call("COMBIN",[1000000,999999],ctx),1000000);
   });
 });
+
+describe("Financial formula small-rate numerical limits", () => {
+  it("keeps tiny nonzero rates distinct from zero in the annuity formulas", () => {
+    for (const rate of [1e-20, -1e-20, 1e-16, -1e-16]) {
+      const pmt = reg.call("PMT", [rate, 360, 1000], ctx) as number;
+      const pv = reg.call("PV", [rate, 360, -10, 0], ctx) as number;
+      const fv = reg.call("FV", [rate, 360, -10, 0], ctx) as number;
+      assert(Number.isFinite(pmt) && Number.isFinite(pv) && Number.isFinite(fv), "Tiny rate must produce finite values");
+      assertCloseTo(pmt, -1000 / 360, 1e-9);
+      assertCloseTo(pv, 3600, 1e-8);
+      assertCloseTo(fv, 3600, 1e-8);
+    }
+  });
+
+  it("preserves the effective and nominal conversion near machine epsilon", () => {
+    for (const x of [1e-20, 1e-17, 1e-16]) {
+      const effective = reg.call("EFFECT", [x, 12], ctx) as number;
+      const nominal = reg.call("NOMINAL", [x, 12], ctx) as number;
+      assert(Number.isFinite(effective) && Number.isFinite(nominal));
+      assertCloseTo(effective / x, 1, 1e-12);
+      assertCloseTo(nominal / x, 1, 1e-12);
+    }
+  });
+});
