@@ -71,6 +71,20 @@ describe("Functions: Extended DateTime Conventions", () => {
     assertEqual(countUS, 180);
   });
 
+  it("preserves actual years 0 through 99 in date-serial calendar operations", () => {
+    const calendar = (year: number, month: number, day: number) => {
+      const value = new Date(0);
+      value.setUTCFullYear(year, month, day);
+      return dateToSerial(value);
+    };
+    const january = calendar(0, 0, 31);
+    const leapEnd = calendar(0, 1, 29);
+    assertEqual(reg.call("EDATE", [january, 1], ctx), leapEnd);
+    assertEqual(reg.call("EOMONTH", [january, 1], ctx), leapEnd);
+    assertEqual(reg.call("ISOWEEKNUM", [calendar(4, 0, 1)], ctx), 1);
+    assertEqual(reg.call("ISOWEEKNUM", [calendar(99, 11, 31)], ctx), 53);
+  });
+
   it("calculates ISOWEEKNUM for standard calendar dates", () => {
     const d = dateToSerial(new Date(Date.UTC(2025, 0, 1))); // Jan 1, 2025 is Wednesday, week 1
     const week = reg.call("ISOWEEKNUM", [d], ctx);

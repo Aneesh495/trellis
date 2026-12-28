@@ -152,7 +152,7 @@ export function registerDateTimeFunctions(reg: FunctionRegistry): void {
       const originalDay = d.getUTCDate();
 
       d.setUTCMonth(targetMonth, 1);
-      const maxDaysInTarget = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+      const maxDaysInTarget = utcCalendarDate(d.getUTCFullYear(), d.getUTCMonth() + 1, 0).getUTCDate();
       d.setUTCDate(Math.min(originalDay, maxDaysInTarget));
 
       return dateToSerial(d);
@@ -171,7 +171,7 @@ export function registerDateTimeFunctions(reg: FunctionRegistry): void {
       const months = Math.trunc(coerceToNumber(args[1]!));
       const d = serialToDate(startSerial);
       const targetMonth = d.getUTCMonth() + months;
-      const endOfMonth = new Date(Date.UTC(d.getUTCFullYear(), targetMonth + 1, 0));
+      const endOfMonth = utcCalendarDate(d.getUTCFullYear(), targetMonth + 1, 0);
       return dateToSerial(endOfMonth);
     }
   });
@@ -295,7 +295,7 @@ export function registerDateTimeFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const serial = Math.trunc(coerceToNumber(args[0]!));
       const date = serialToDate(serial);
-      const target = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+      const target = utcCalendarDate(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
       const dayNum = (target.getUTCDay() + 6) % 7;
       target.setUTCDate(target.getUTCDate() - dayNum + 3);
       const firstThursday = target.valueOf();
@@ -369,6 +369,14 @@ export function registerDateTimeFunctions(reg: FunctionRegistry): void {
       }
     }
   });
+}
+
+// Date.UTC interprets literal years 0..99 as 1900..1999. For derived
+// calendar years from a valid serial, preserve the actual Gregorian year.
+function utcCalendarDate(year: number, month: number, day: number): Date {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month, day);
+  return date;
 }
 
 function isLeapYear(year: number): boolean {
