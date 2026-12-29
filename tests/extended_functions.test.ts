@@ -1,4 +1,4 @@
-import { describe, it, assert, assertEqual, assertCloseTo, assertDeepEqual } from "./framework.js";
+import { describe, it, assert, assertEqual, assertCloseTo, assertDeepEqual, assertThrows } from "./framework.js";
 import { FunctionRegistry } from "../packages/functions/src/index.js";
 import { SimpleEvaluationContext } from "@trellis/runtime";
 import { TMatrix, TrellisError, dateToSerial } from "@trellis/core";
@@ -254,5 +254,46 @@ describe("Functions: Normal quantile affine residual", () => {
       assert(residual !== 0, "Fixture must exercise cancellation");
       assertEqual(reg.call("NORM.INV", [p!, -rounded, scale!], ctx), residual);
     }
+  });
+});
+
+describe("Functions: spreadsheet boolean coercion", () => {
+  it("uses the same false values for exact lookup, text joining, and density", () => {
+    const table = new TMatrix([[1, "one"], [3, "three"]]);
+    const horizontal = new TMatrix([[1, 3], ["one", "three"]]);
+    for (const flag of [false, "FALSE", "0", TMatrix.rowVector([false])]) {
+      assertThrows(() => reg.call("VLOOKUP", [2, table, 2, flag], ctx), "#N/A");
+      assertThrows(() => reg.call("HLOOKUP", [2, horizontal, 2, flag], ctx), "#N/A");
+      assertEqual(reg.call("TEXTJOIN", [",", flag, "a", "", "b"], ctx), "a,,b");
+      assertCloseTo(reg.call("NORM.DIST", [0, 0, 1, flag], ctx) as number,
+        0.3989422804014327, 1e-15);
+      assertEqual(reg.call("DAYS360", [new Date("2025-01-01T00:00:00Z"),
+        new Date("2025-01-31T00:00:00Z"), flag], ctx), 30);
+    }
+    assertEqual(reg.call("VLOOKUP", [2, table, 2, "TRUE"], ctx), "one");
+    assertEqual(reg.call("HLOOKUP", [2, horizontal, 2, "TRUE"], ctx), "one");
+    assertEqual(reg.call("TEXTJOIN", [",", "TRUE", "a", "", "b"], ctx), "a,b");
+    assertEqual(reg.call("NORM.DIST", [0, 0, 1, "TRUE"], ctx), 0.5);
+    assertEqual(reg.call("DAYS360", [new Date("2025-01-01T00:00:00Z"),
+      new Date("2025-01-31T00:00:00Z"), "TRUE"], ctx), 29);
+  });
+
+  it("coerces array flags and every FILTER predicate without JS object truthiness", () => {
+    const table = new TMatrix([[3, 1], [2, 9]]);
+    const repeated = TMatrix.colVector([1, 1, 2]);
+    for (const flag of [false, "FALSE", "0", TMatrix.rowVector([false])]) {
+      assertDeepEqual((reg.call("SORT", [table, 1, 1, flag], ctx) as TMatrix).toArray(), [[2,9],[3,1]]);
+      assertDeepEqual((reg.call("UNIQUE", [repeated, flag, flag], ctx) as TMatrix).toArray(), [[1],[2]]);
+      assertDeepEqual((reg.call("TOCOL", [table, 0, flag], ctx) as TMatrix).toArray(), [[3],[1],[2],[9]]);
+      assertDeepEqual((reg.call("TOROW", [table, 0, flag], ctx) as TMatrix).toArray(), [[3,1,2,9]]);
+      assertEqual((reg.call("RANDARRAY", [1, 1, .25, .25, flag], ctx) as TMatrix).get(0,0), .25);
+    }
+    assertDeepEqual((reg.call("SORT", [table,1,1,"TRUE"],ctx) as TMatrix).toArray(), [[1,3],[9,2]]);
+    assertDeepEqual((reg.call("UNIQUE", [repeated,false,"TRUE"],ctx) as TMatrix).toArray(), [[2]]);
+    assertEqual((reg.call("RANDARRAY", [1,1,.25,.25,"TRUE"],ctx) as TMatrix).get(0,0), 0);
+    assertDeepEqual((reg.call("FILTER", [table,TMatrix.colVector(["FALSE","TRUE"])],ctx) as TMatrix).toArray(), [[2,9]]);
+    assertThrows(() => reg.call("FILTER", [table,TMatrix.colVector([TrellisError.naError(),true])],ctx), "#N/A");
+    assertThrows(() => reg.call("TEXTJOIN", [",","not a boolean","a"],ctx), "#VALUE!");
+    assertThrows(() => reg.call("NORM.DIST", [0,0,1,TrellisError.naError()],ctx), "#N/A");
   });
 });

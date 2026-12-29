@@ -3,7 +3,7 @@
  */
 
 import { FunctionRegistry } from "./registry.js";
-import { CellValue, PrimitiveValue, TMatrix, TrellisError, coerceToNumber, compareValues } from "@trellis/core";
+import { CellValue, PrimitiveValue, TMatrix, TrellisError, coerceToNumber, coerceToBoolean, compareValues } from "@trellis/core";
 import { LambdaClosure } from "@trellis/runtime";
 import { BytecodeCompiler, VirtualMachine } from "@trellis/runtime";
 
@@ -26,7 +26,7 @@ export function registerArrayFunctions(reg: FunctionRegistry): void {
 
       const filteredRows: PrimitiveValue[][] = [];
       for (let r = 0; r < table.rowCount; r++) {
-        if (Boolean(includeArr[r])) {
+        if (coerceToBoolean(includeArr[r]!)) {
           const rowArr: PrimitiveValue[] = [];
           for (let c = 0; c < table.colCount; c++) {
             rowArr.push(table.get(r, c));
@@ -55,7 +55,7 @@ export function registerArrayFunctions(reg: FunctionRegistry): void {
       const table = toMatrix(args[0]!);
       const sortIdx = args.length > 1 ? Math.trunc(coerceToNumber(args[1]!)) : 1;
       const sortOrder = args.length > 2 ? Math.trunc(coerceToNumber(args[2]!)) : 1; // 1: asc, -1: desc
-      const byCol = args.length > 3 ? Boolean(args[3]) : false;
+      const byCol = args.length > 3 ? coerceToBoolean(args[3]!) : false;
 
       if (byCol) {
         // Transpose, sort by rows, transpose back
@@ -77,8 +77,8 @@ export function registerArrayFunctions(reg: FunctionRegistry): void {
     description: "Returns unique distinct values from a range or array",
     fn: (args) => {
       const table = toMatrix(args[0]!);
-      const byCol = args.length > 1 ? Boolean(args[1]) : false;
-      const exactlyOnce = args.length > 2 ? Boolean(args[2]) : false;
+      const byCol = args.length > 1 ? coerceToBoolean(args[1]!) : false;
+      const exactlyOnce = args.length > 2 ? coerceToBoolean(args[2]!) : false;
 
       const target = byCol ? table.transpose() : table;
       const rowStrings: string[] = [];
@@ -167,7 +167,7 @@ export function registerArrayFunctions(reg: FunctionRegistry): void {
       const cols = args.length > 1 ? Math.trunc(coerceToNumber(args[1]!)) : 1;
       const min = args.length > 2 ? coerceToNumber(args[2]!) : 0;
       const max = args.length > 3 ? coerceToNumber(args[3]!) : 1;
-      const wholeNumber = args.length > 4 ? Boolean(args[4]) : false;
+      const wholeNumber = args.length > 4 ? coerceToBoolean(args[4]!) : false;
 
       if (rows < 1 || cols < 1 || min > max) throw TrellisError.valueError();
 
@@ -195,7 +195,7 @@ export function registerArrayFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const table = toMatrix(args[0]!);
       const ignore = args.length > 1 ? Math.trunc(coerceToNumber(args[1]!)) : 0;
-      const scanByCol = args.length > 2 ? Boolean(args[2]) : false;
+      const scanByCol = args.length > 2 ? coerceToBoolean(args[2]!) : false;
 
       const items = scanTableElements(table, scanByCol);
       const filtered = filterArrayElements(items, ignore);
@@ -212,7 +212,7 @@ export function registerArrayFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const table = toMatrix(args[0]!);
       const ignore = args.length > 1 ? Math.trunc(coerceToNumber(args[1]!)) : 0;
-      const scanByCol = args.length > 2 ? Boolean(args[2]) : false;
+      const scanByCol = args.length > 2 ? coerceToBoolean(args[2]!) : false;
 
       const items = scanTableElements(table, scanByCol);
       const filtered = filterArrayElements(items, ignore);

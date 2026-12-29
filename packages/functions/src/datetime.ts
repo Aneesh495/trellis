@@ -3,7 +3,7 @@
  */
 
 import { FunctionRegistry } from "./registry.js";
-import { CellValue, PrimitiveValue, TMatrix, coerceToNumber, dateToSerial, serialToDate } from "@trellis/core";
+import { CellValue, PrimitiveValue, TMatrix, coerceToNumber, coerceToBoolean, dateToSerial, serialToDate } from "@trellis/core";
 
 export function registerDateTimeFunctions(reg: FunctionRegistry): void {
   // DATE
@@ -260,7 +260,7 @@ export function registerDateTimeFunctions(reg: FunctionRegistry): void {
     fn: (args) => {
       const startSerial = Math.trunc(coerceToNumber(args[0]!));
       const endSerial = Math.trunc(coerceToNumber(args[1]!));
-      const european = args.length > 2 ? Boolean(args[2]) : false;
+      const european = args.length > 2 ? coerceToBoolean(args[2]!) : false;
 
       const d1 = serialToDate(startSerial);
       const d2 = serialToDate(endSerial);

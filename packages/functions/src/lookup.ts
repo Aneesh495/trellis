@@ -3,7 +3,7 @@
  */
 
 import { FunctionRegistry } from "./registry.js";
-import { CellValue, PrimitiveValue, TMatrix, TrellisError, coerceToNumber, compareValues } from "@trellis/core";
+import { CellValue, PrimitiveValue, TMatrix, TrellisError, coerceToNumber, coerceToBoolean, compareValues } from "@trellis/core";
 
 export function registerLookupFunctions(reg: FunctionRegistry): void {
   // VLOOKUP
@@ -17,7 +17,7 @@ export function registerLookupFunctions(reg: FunctionRegistry): void {
       const lookupVal = args[0]!;
       const table = toMatrix(args[1]!);
       const colIdx = Math.trunc(coerceToNumber(args[2]!));
-      const rangeLookup = args.length > 3 ? Boolean(args[3]) : true;
+      const rangeLookup = args.length > 3 ? coerceToBoolean(args[3]!) : true;
 
       if (colIdx < 1 || colIdx > table.colCount) {
         throw TrellisError.refError(`VLOOKUP column index ${colIdx} out of table column bounds`);
@@ -66,7 +66,7 @@ export function registerLookupFunctions(reg: FunctionRegistry): void {
       const lookupVal = args[0]!;
       const table = toMatrix(args[1]!);
       const rowIdx = Math.trunc(coerceToNumber(args[2]!));
-      const rangeLookup = args.length > 3 ? Boolean(args[3]) : true;
+      const rangeLookup = args.length > 3 ? coerceToBoolean(args[3]!) : true;
 
       if (rowIdx < 1 || rowIdx > table.rowCount) {
         throw TrellisError.refError(`HLOOKUP row index ${rowIdx} out of table row bounds`);
