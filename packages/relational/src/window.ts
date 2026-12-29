@@ -67,16 +67,27 @@ export class WindowFunctions {
   public static movingAverage(table: RelationalTable, valueCol: string, windowSize: number): number[] {
     if (windowSize <= 0) return new Array(table.rows.length).fill(0);
     const result: number[] = [];
+    // One circular FIFO slot per retained value, not an array shift per row.
+    // Math.floor preserves fractional window eviction, while NaN and Infinity
+    // historically retain all rows. A fractional window below one retains zero.
+    const capacity = Math.min(table.rows.length, Number.isNaN(windowSize) ? table.rows.length : Math.floor(windowSize));
     const buffer: number[] = [];
     let runningTotal = 0;
+    let next = 0;
 
     for (const row of table.rows) {
       const val = coerceToNumber(row[valueCol]);
-      buffer.push(val);
+      // Retain the original add-then-subtract floating-point order.
       runningTotal += val;
-
-      if (buffer.length > windowSize) {
-        runningTotal -= buffer.shift()!;
+      if (capacity === 0) {
+        runningTotal -= val;
+      } else if (buffer.length < capacity) {
+        buffer.push(val);
+      } else {
+        runningTotal -= buffer[next]!;
+        buffer[next] = val;
+        next++;
+        if (next === capacity) next = 0;
       }
 
       result.push(runningTotal / buffer.length);
