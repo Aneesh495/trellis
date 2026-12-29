@@ -3,7 +3,7 @@
  */
 
 import { FunctionRegistry, flattenNumericArgs, flattenAllArgs } from "./registry.js";
-import { CellValue, PrimitiveValue, TMatrix, TrellisError, coerceToNumber } from "@trellis/core";
+import { CellValue, PrimitiveValue, TMatrix, TrellisError, coerceToNumber, coerceToBoolean } from "@trellis/core";
 import { matchesCriterion, exactFiniteSum } from "./math.js";
 
 function finiteMean(nums: number[]): number {
@@ -549,7 +549,7 @@ export function registerStatsFunctions(reg: FunctionRegistry): void {
       const x = coerceToNumber(args[0]!);
       const mean = coerceToNumber(args[1]!);
       const stdev = coerceToNumber(args[2]!);
-      const cumulative = Boolean(args[3]);
+      const cumulative = coerceToBoolean(args[3]!);
       if (stdev <= 0) throw TrellisError.numError();
 
       const difference = x - mean;

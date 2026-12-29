@@ -3,7 +3,7 @@
  */
 
 import { FunctionRegistry, flattenAllArgs } from "./registry.js";
-import { TMatrix, TrellisError, coerceToString, coerceToNumber, PrimitiveValue } from "@trellis/core";
+import { TMatrix, TrellisError, coerceToString, coerceToNumber, coerceToBoolean, PrimitiveValue } from "@trellis/core";
 
 /**
  * Case-insensitive SEARCH matching. The pattern supports the wildcards "?"
@@ -91,7 +91,7 @@ export function registerTextFunctions(reg: FunctionRegistry): void {
     description: "Combines the text from multiple ranges and strings with a delimiter",
     fn: (args) => {
       const delimiter = coerceToString(args[0]!);
-      const ignoreEmpty = Boolean(args[1]);
+      const ignoreEmpty = coerceToBoolean(args[1]!);
       const items: string[] = [];
 
       for (const v of flattenAllArgs(args.slice(2))) {
