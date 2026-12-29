@@ -2,13 +2,14 @@
  * Vectorized aggregate operations accelerated by chunk Zone Map statistics.
  */
 
+import { exactFiniteSum } from "@trellis/core";
 import { Column } from "./column.js";
 import { CHUNK_SIZE, Float64Chunk } from "./chunk.js";
 
 /**
  * Calculates sum over a row range, accelerating fully covered chunks via Zone Map aggregates.
  */
-export function vectorSum(column: Column, startRow: number, endRow: number): number {
+function vectorSumFast(column: Column, startRow: number, endRow: number): number {
   let sum = 0;
   const startChunkIdx = Math.floor(startRow / CHUNK_SIZE);
   const endChunkIdx = Math.floor(endRow / CHUNK_SIZE);
@@ -51,6 +52,35 @@ export function vectorSum(column: Column, startRow: number, endRow: number): num
   }
 
   return sum;
+}
+
+// The chunk aggregates and the partial scan use ordinary binary64 addition.
+// Rescan only an exceptional range. A streaming exact accumulator preserves
+// residuals without storing the selected cells or changing dictionary semantics.
+function* numericValues(column: Column, startRow: number, endRow: number): Iterable<number> {
+  for (let cIdx = Math.floor(startRow / CHUNK_SIZE); cIdx <= Math.floor(endRow / CHUNK_SIZE); cIdx++) {
+    const chunk = column.getChunk(cIdx);
+    if (!chunk || chunk.type === "DICTIONARY") continue;
+    const base = cIdx * CHUNK_SIZE;
+    const lo = Math.max(0, startRow - base);
+    const hi = Math.min(CHUNK_SIZE - 1, endRow - base);
+    for (let i = lo; i <= hi; i++) {
+      const value = chunk.get(i);
+      if (typeof value === "number") yield value;
+    }
+  }
+}
+
+function recoverFiniteRange(column: Column, startRow: number, endRow: number, raw: number, count: number): number {
+  for (const value of numericValues(column, startRow, endRow)) {
+    if (!Number.isFinite(value)) return raw / count;
+  }
+  return exactFiniteSum(numericValues(column, startRow, endRow), count);
+}
+
+export function vectorSum(column: Column, startRow: number, endRow: number): number {
+  const raw = vectorSumFast(column, startRow, endRow);
+  return Number.isFinite(raw) ? raw : recoverFiniteRange(column, startRow, endRow, raw, 1);
 }
 
 /**
@@ -130,7 +160,7 @@ export function vectorMax(column: Column, startRow: number, endRow: number): num
  */
 export function vectorMean(column: Column, startRow: number, endRow: number): number {
   let count = 0;
-  const sum = vectorSum(column, startRow, endRow);
+  const sum = vectorSumFast(column, startRow, endRow);
 
   const startChunkIdx = Math.floor(startRow / CHUNK_SIZE);
   const endChunkIdx = Math.floor(endRow / CHUNK_SIZE);
@@ -158,5 +188,5 @@ export function vectorMean(column: Column, startRow: number, endRow: number): nu
   }
 
   if (count === 0) return 0;
-  return sum / count;
+  return Number.isFinite(sum) ? sum / count : recoverFiniteRange(column, startRow, endRow, sum, count);
 }

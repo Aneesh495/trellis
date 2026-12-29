@@ -112,6 +112,31 @@ describe("Columnar: Column and Vectorized Aggregators", () => {
     assertEqual(vectorSum(col, 0, 1023), 18);
   });
 
+  it("recovers finite columnar sums and means after an overflowing intermediate", () => {
+    const huge = Number.MAX_VALUE;
+    const col = new Column(0);
+    col.set(0, huge);
+    col.set(1, huge);
+    assertEqual(vectorSum(col, 0, 1), Infinity);
+    assertEqual(vectorMean(col, 0, 1), huge);
+    assertEqual(vectorMean(col, 0, 1023), huge);
+
+    col.set(1024, -huge);
+    col.set(1025, -huge);
+    col.set(1026, 10);
+    assertEqual(vectorSum(col, 0, 2047), 10);
+    assertEqual(vectorMean(col, 0, 2047), 2);
+    assertEqual(vectorSum(col, 0, 1026), 10);
+    assertEqual(vectorMean(col, 0, 1026), 2);
+    col.set(1026, Number.MIN_VALUE);
+    assertEqual(vectorSum(col, 0, 2047), Number.MIN_VALUE);
+    assertEqual(vectorMean(col, 0, 2047), 0);
+
+    col.set(0, Infinity);
+    assert(Number.isNaN(vectorSum(col, 0, 2047)));
+    assert(Number.isNaN(vectorMean(col, 0, 2047)));
+  });
+
   it("aggregates large columnar ranges across chunks utilizing zone maps", () => {
     const col = new Column(0);
     const N = 4096; // 4 full 1024-cell chunks
