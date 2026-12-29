@@ -6,7 +6,7 @@ import {
   PivotEngine,
   WindowFunctions
 } from "../packages/relational/src/index.js";
-import { TMatrix } from "@trellis/core";
+import { TMatrix, coerceToNumber } from "@trellis/core";
 
 describe("Relational: Table Projections and Filtering", () => {
   it("converts between matrices and relational tables", () => {
@@ -175,5 +175,33 @@ describe("Relational: Analytical Window Functions", () => {
     assertEqual(moving[1], 90); // (95 + 85) / 2 = 90
     assertEqual(moving[2], 85); // (85 + 85) / 2 = 85
     assertCloseTo(moving[3]!, 77.5, 0.01); // (85 + 70) / 2 = 77.5
+  });
+});
+
+describe("Relational: Circular moving average", () => {
+  it("preserves the exact legacy FIFO results across wraparound and coercion", () => {
+    const values = [null, true, false, "1.25", "5%", -0, 3.5, -7, 1e20, -1e20, Infinity, -Infinity];
+    const cases = [
+      new RelationalTable(["v"], Array.from({ length: 257 }, (_, i) => ({ v: values[i % values.length]! }))),
+      new RelationalTable(["v"], Array.from({ length: 1025 }, (_, i) => ({ v: ((i * 7919) % 10007 - 5000) / 7 }))),
+      new RelationalTable(["v"], [])
+    ];
+    for (const table of cases) {
+      for (const size of [-1, 0, 0.25, 1, 1.5, 2, 3, 7, 32, 300, Infinity, NaN]) {
+        let sum = 0;
+        const queue: number[] = [];
+        const expected = size <= 0 ? table.rows.map(() => 0) : table.rows.map(row => {
+          const v = coerceToNumber(row.v!);
+          queue.push(v); sum += v;
+          if (queue.length > size) sum -= queue.shift()!;
+          return sum / queue.length;
+        });
+        const actual = WindowFunctions.movingAverage(table, "v", size);
+        assertEqual(actual.length, expected.length);
+        for (let i = 0; i < actual.length; i++) {
+          assert(Object.is(actual[i], expected[i]), `window ${size}, row ${i}`);
+        }
+      }
+    }
   });
 });
