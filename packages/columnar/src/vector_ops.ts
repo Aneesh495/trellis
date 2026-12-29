@@ -9,8 +9,11 @@ import { CHUNK_SIZE, Float64Chunk } from "./chunk.js";
 /**
  * Calculates sum over a row range, accelerating fully covered chunks via Zone Map aggregates.
  */
-function vectorSumFast(column: Column, startRow: number, endRow: number): number {
+function scanNumericRange(column: Column, startRow: number, endRow: number, collectCount: false): number;
+function scanNumericRange(column: Column, startRow: number, endRow: number, collectCount: true): [number, number];
+function scanNumericRange(column: Column, startRow: number, endRow: number, collectCount: boolean): number | [number, number] {
   let sum = 0;
+  let count = 0;
   const startChunkIdx = Math.floor(startRow / CHUNK_SIZE);
   const endChunkIdx = Math.floor(endRow / CHUNK_SIZE);
 
@@ -25,6 +28,7 @@ function vectorSumFast(column: Column, startRow: number, endRow: number): number
     // Fast path: Chunk is entirely encompassed within [startRow..endRow]
     if (chunk.type === "FLOAT64" && chunkStartRow >= startRow && chunkEndRow <= endRow) {
       sum += chunk.zoneMap.sum;
+      if (collectCount) count += chunk.zoneMap.count;
       continue;
     }
 
@@ -39,6 +43,7 @@ function vectorSumFast(column: Column, startRow: number, endRow: number): number
       for (let i = localStart; i <= localEnd; i++) {
         if (!mask.isNull(i)) {
           sum += data[i]!;
+          if (collectCount) count++;
         }
       }
     } else {
@@ -46,12 +51,13 @@ function vectorSumFast(column: Column, startRow: number, endRow: number): number
         const val = chunk.get(i);
         if (typeof val === "number") {
           sum += val;
+          if (collectCount) count++;
         }
       }
     }
   }
 
-  return sum;
+  return collectCount ? [sum, count] : sum;
 }
 
 // The chunk aggregates and the partial scan use ordinary binary64 addition.
@@ -79,7 +85,7 @@ function recoverFiniteRange(column: Column, startRow: number, endRow: number, ra
 }
 
 export function vectorSum(column: Column, startRow: number, endRow: number): number {
-  const raw = vectorSumFast(column, startRow, endRow);
+  const raw = scanNumericRange(column, startRow, endRow, false);
   return Number.isFinite(raw) ? raw : recoverFiniteRange(column, startRow, endRow, raw, 1);
 }
 
@@ -159,34 +165,10 @@ export function vectorMax(column: Column, startRow: number, endRow: number): num
  * Calculates arithmetic mean over a row range.
  */
 export function vectorMean(column: Column, startRow: number, endRow: number): number {
-  let count = 0;
-  const sum = vectorSumFast(column, startRow, endRow);
-
-  const startChunkIdx = Math.floor(startRow / CHUNK_SIZE);
-  const endChunkIdx = Math.floor(endRow / CHUNK_SIZE);
-
-  for (let cIdx = startChunkIdx; cIdx <= endChunkIdx; cIdx++) {
-    const chunk = column.getChunk(cIdx);
-    if (!chunk || chunk.type === "DICTIONARY") continue;
-
-    const chunkStartRow = cIdx * CHUNK_SIZE;
-    const chunkEndRow = chunkStartRow + CHUNK_SIZE - 1;
-
-    if (chunk.type === "FLOAT64" && chunkStartRow >= startRow && chunkEndRow <= endRow) {
-      count += chunk.zoneMap.count;
-      continue;
-    }
-
-    const localStart = Math.max(0, startRow - chunkStartRow);
-    const localEnd = Math.min(CHUNK_SIZE - 1, endRow - chunkStartRow);
-
-    for (let i = localStart; i <= localEnd; i++) {
-      if (!chunk.nullMask.isNull(i) && typeof chunk.get(i) === "number") {
-        count++;
-      }
-    }
-  }
-
+  // Sum and numeric support share the same chunk and cell traversal.
+  // Full typed chunks preserve zone-map accumulation order; partial and
+  // generic chunks do not repeat null checks or polymorphic reads.
+  const [sum, count] = scanNumericRange(column, startRow, endRow, true);
   if (count === 0) return 0;
   return Number.isFinite(sum) ? sum / count : recoverFiniteRange(column, startRow, endRow, sum, count);
 }
