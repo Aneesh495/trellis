@@ -104,10 +104,13 @@ export function vectorMin(column: Column, startRow: number, endRow: number): num
     const chunkStartRow = cIdx * CHUNK_SIZE;
     const chunkEndRow = chunkStartRow + CHUNK_SIZE - 1;
 
-    if (chunk.type === "FLOAT64" && chunkStartRow >= startRow && chunkEndRow <= endRow) {
-      if (chunk.zoneMap.count > 0 && chunk.zoneMap.min < min) {
-        min = chunk.zoneMap.min;
-      }
+    // Generic zone bounds summarize only actual numeric values, even
+    // though their count includes nonnumeric cells. Bounds are safe for
+    // extrema (not for numeric count/mean).
+    const hasNumericBounds = chunk.type === "FLOAT64" || chunk.type === "GENERIC";
+    if (hasNumericBounds && chunk.zoneMap.min >= min) continue;
+    if (hasNumericBounds && chunkStartRow >= startRow && chunkEndRow <= endRow) {
+      if (chunk.zoneMap.min < min) min = chunk.zoneMap.min;
       continue;
     }
 
@@ -140,10 +143,10 @@ export function vectorMax(column: Column, startRow: number, endRow: number): num
     const chunkStartRow = cIdx * CHUNK_SIZE;
     const chunkEndRow = chunkStartRow + CHUNK_SIZE - 1;
 
-    if (chunk.type === "FLOAT64" && chunkStartRow >= startRow && chunkEndRow <= endRow) {
-      if (chunk.zoneMap.count > 0 && chunk.zoneMap.max > max) {
-        max = chunk.zoneMap.max;
-      }
+    const hasNumericBounds = chunk.type === "FLOAT64" || chunk.type === "GENERIC";
+    if (hasNumericBounds && chunk.zoneMap.max <= max) continue;
+    if (hasNumericBounds && chunkStartRow >= startRow && chunkEndRow <= endRow) {
+      if (chunk.zoneMap.max > max) max = chunk.zoneMap.max;
       continue;
     }
 
