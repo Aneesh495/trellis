@@ -5,6 +5,7 @@
 import { FunctionRegistry, flattenNumericArgs, flattenAllArgs } from "./registry.js";
 import { CellValue, PrimitiveValue, TMatrix, TrellisError, coerceToNumber, coerceToBoolean } from "@trellis/core";
 import { matchesCriterion, exactFiniteSum } from "./math.js";
+import { selectOrderPair } from "./order_statistic.js";
 
 function finiteMean(nums: number[]): number {
   // Keep exact ordinary accumulations fast. A nonzero compensation can
@@ -121,6 +122,11 @@ function orderPair(nums: number[], lower: number, upper: number): [number, numbe
         if (cumulative > upper) return [lo!, min + bin];
       }
     }
+  }
+  if (nums.length >= 512 && Number.isInteger(lower) && Number.isInteger(upper) &&
+      lower >= 0 && upper < nums.length && lower <= upper &&
+      nums.every(n => Number.isFinite(n) && !Object.is(n, -0))) {
+    return selectOrderPair(nums, lower, upper);
   }
   nums.sort((a, b) => a - b);
   return [nums[lower]!, nums[upper]!];
