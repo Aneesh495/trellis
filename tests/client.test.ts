@@ -119,6 +119,25 @@ describe("TrellisClient: Clipboard and Formula Shifting", () => {
     assertEqual(engine.getCellValue("Sheet1", "C2"), 30);
     assertEqual(engine.getCellValue("Sheet1", "D2"), 40);
   });
+
+  it("should paste the widest TSV row and pad shorter rows with blank cells", () => {
+    const engine = new TrellisEngine();
+    engine.setCell("Sheet1", "D3", "old");
+    engine.setCell("Sheet1", "E3", "old");
+    const cb = new ClipboardManager();
+    const target = cb.paste(engine, "Sheet1", { row: 2, col: 2 }, "1\n2\t3\t4\n5\t6");
+    assertEqual(target.startRow, 2);
+    assertEqual(target.startCol, 2);
+    assertEqual(target.endRow, 4);
+    assertEqual(target.endCol, 4);
+    assertEqual(engine.getCellRaw("Sheet1", "C3"), "1");
+    assertEqual(engine.getCellRaw("Sheet1", "D3"), "");
+    assertEqual(engine.getCellRaw("Sheet1", "E3"), "");
+    assertEqual(engine.getCellValue("Sheet1", "E4"), 4);
+    assertEqual(engine.getCellValue("Sheet1", "D5"), 6);
+    assertEqual(engine.getCellRaw("Sheet1", "E5"), "");
+  });
+
 });
 
 describe("TrellisClient: Dependency Graph Visualizer", () => {

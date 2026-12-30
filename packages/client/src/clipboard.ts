@@ -89,7 +89,7 @@ export class ClipboardManager {
     }
 
     const rowCount = raws.length;
-    const colCount = rowCount > 0 && raws[0] ? raws[0].length : 0;
+    const colCount = raws.reduce((width, row) => Math.max(width, row.length), 0);
 
     engine.batch((b) => {
       for (let r = 0; r < rowCount; r++) {
