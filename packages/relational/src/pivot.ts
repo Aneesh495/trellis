@@ -20,6 +20,33 @@ export interface PivotConfig {
   readonly showGrandTotals?: boolean;
 }
 
+interface AggregateState { sum: number; count: number; min: number; max: number }
+
+function emptyState(): AggregateState {
+  return { sum: 0, count: 0, min: Infinity, max: -Infinity };
+}
+
+function mergeState(target: AggregateState, source: AggregateState): void {
+  if (source.count === 0) return;
+  target.sum += source.sum;
+  target.count += source.count;
+  target.min = Math.min(target.min, source.min);
+  target.max = Math.max(target.max, source.max);
+}
+
+function finishState(state: AggregateState, aggregation: AggregationType, margin: boolean): PrimitiveValue {
+  if (state.count === 0) {
+    return margin && (aggregation === "SUM" || aggregation === "COUNT") ? 0 : null;
+  }
+  switch (aggregation) {
+    case "SUM": return state.sum;
+    case "COUNT": return state.count;
+    case "AVERAGE": return state.sum / state.count;
+    case "MIN": return state.min;
+    case "MAX": return state.max;
+  }
+}
+
 export class PivotEngine {
   /**
    * Computes a 2D Pivot Table matrix from relational input records.
@@ -34,7 +61,7 @@ export class PivotEngine {
 
     // Discover groups and accumulate their cells in one scan. Reuse each
     // tuple identity for both tasks rather than coercing its values twice.
-    const cellData = new Map<string, Map<string, { sum: number; count: number; min: number; max: number }[]>>();
+    const cellData = new Map<string, Map<string, AggregateState[]>>();
 
     for (const row of table.rows) {
       const rVals = config.rowFields.map(f => row[f] ?? "Total");
@@ -52,7 +79,7 @@ export class PivotEngine {
 
       let accList = rowMap.get(cKey);
       if (!accList) {
-        accList = config.values.map(() => ({ sum: 0, count: 0, min: Infinity, max: -Infinity }));
+        accList = config.values.map(emptyState);
         rowMap.set(cKey, accList);
       }
 
@@ -93,12 +120,12 @@ export class PivotEngine {
     outputGrid.push(headerRow);
 
     // Data rows
-    const colTotals = new Array(colGroups.length * config.values.length).fill(0);
-    const overallGrandTotals = new Array(config.values.length).fill(0);
+    const colTotals = Array.from({ length: colGroups.length * config.values.length }, emptyState);
+    const overallGrandTotals = config.values.map(emptyState);
 
     for (const [rKey, rVals] of rowGroups) {
       const gridRow: PrimitiveValue[] = [...rVals];
-      const rowTotals = new Array(config.values.length).fill(0);
+      const rowTotals = config.values.map(emptyState);
 
       let colOffset = 0;
       for (const [cKey] of colGroups) {
@@ -107,28 +134,12 @@ export class PivotEngine {
           const spec = config.values[vIdx]!;
           let cellResult: PrimitiveValue = null;
 
-          if (accList && accList[vIdx] && accList[vIdx]!.count > 0) {
-            const acc = accList[vIdx]!;
-            switch (spec.aggregation) {
-              case "SUM":
-                cellResult = acc.sum;
-                break;
-              case "COUNT":
-                cellResult = acc.count;
-                break;
-              case "AVERAGE":
-                cellResult = acc.sum / acc.count;
-                break;
-              case "MIN":
-                cellResult = acc.min;
-                break;
-              case "MAX":
-                cellResult = acc.max;
-                break;
-            }
-            if (typeof cellResult === "number") {
-              rowTotals[vIdx] += cellResult;
-              colTotals[colOffset] += cellResult;
+          const acc = accList?.[vIdx];
+          if (acc) {
+            cellResult = finishState(acc, spec.aggregation, false);
+            if (showGrandTotals) {
+              mergeState(rowTotals[vIdx]!, acc);
+              mergeState(colTotals[colOffset]!, acc);
             }
           }
 
@@ -139,8 +150,8 @@ export class PivotEngine {
 
       if (showGrandTotals) {
         for (let vIdx = 0; vIdx < config.values.length; vIdx++) {
-          gridRow.push(rowTotals[vIdx]);
-          overallGrandTotals[vIdx] += rowTotals[vIdx]!;
+          gridRow.push(finishState(rowTotals[vIdx]!, config.values[vIdx]!.aggregation, true));
+          mergeState(overallGrandTotals[vIdx]!, rowTotals[vIdx]!);
         }
       }
 
@@ -151,8 +162,12 @@ export class PivotEngine {
     if (showGrandTotals) {
       const grandTotalRow: PrimitiveValue[] = ["Grand Total"];
       for (let i = 1; i < config.rowFields.length; i++) grandTotalRow.push("");
-      for (const cTot of colTotals) grandTotalRow.push(cTot);
-      for (const oTot of overallGrandTotals) grandTotalRow.push(oTot);
+      for (let i = 0; i < colTotals.length; i++) {
+        grandTotalRow.push(finishState(colTotals[i]!, config.values[i % config.values.length]!.aggregation, true));
+      }
+      for (let i = 0; i < overallGrandTotals.length; i++) {
+        grandTotalRow.push(finishState(overallGrandTotals[i]!, config.values[i]!.aggregation, true));
+      }
       outputGrid.push(grandTotalRow);
     }
 
