@@ -205,3 +205,49 @@ describe("Relational: Circular moving average", () => {
     }
   });
 });
+
+
+describe("Relational: composite tuple identity", () => {
+  it("does not merge distinct tuples that share a delimiter encoding", () => {
+    const rows = [{ a:"a||b", b:"c", v:7 }, { a:"a", b:"b||c", v:11 }, { a:"a||b", b:"c", v:13 }];
+    const table = new RelationalTable(["a","b","v"],rows);
+    const grouped = groupBy(table,["a","b"],[{column:"v",as:"sum",type:"SUM"}]);
+    assertDeepEqual(grouped.rows,[{a:"a||b",b:"c",sum:20},{a:"a",b:"b||c",sum:11}]);
+  });
+  it("keeps row and column tuple identities distinct in a pivot", () => {
+    const rows = [{ a:"a||b", b:"c", x:"x||y", y:"z", v:7 },
+      { a:"a", b:"b||c", x:"x", y:"y||z", v:11 }];
+    const table = new RelationalTable(["a","b","x","y","v"],rows);
+    const grid = PivotEngine.computePivot(table,{rowFields:["a","b"],columnFields:["x","y"],
+      values:[{column:"v",aggregation:"SUM",label:"v"}],showGrandTotals:false}).toArray();
+    assertDeepEqual(grid.slice(1),[["a||b","c",7,null],["a","b||c",null,11]]);
+  });
+});
+
+
+describe("Relational: tuple grouping scan oracle", () => {
+  it("matches pairwise component comparisons over adversarial keys", () => {
+    const parts = ["", "a", "a||b", "b||c", "||", "0:", ":", "雪", "\ud800"];
+    const rows = Array.from({length:324},(_,i)=>({a:parts[(i*7)%parts.length]!,b:parts[Math.floor(i/9)%parts.length]!,v:i%13-6}));
+    const expected: {a:string;b:string;sum:number}[]=[];
+    for (const row of rows) {
+      const group = expected.find(x=>x.a===row.a && x.b===row.b);
+      if (group) group.sum += row.v; else expected.push({a:row.a,b:row.b,sum:row.v});
+    }
+    const actual = groupBy(new RelationalTable(["a","b","v"],rows),["a","b"],[{column:"v",as:"sum",type:"SUM"}]);
+    assertDeepEqual(actual.rows,expected);
+  });
+  it("coerces a reused pivot row key once per record", () => {
+    let conversions=0;
+    class CountingDate extends Date {
+      override toString(): string { conversions++; return "row||key"; }
+    }
+    const key = new CountingDate(0);
+    const rows = Array.from({length:1024},()=>({a:key,b:"C",v:1}));
+    const grid = PivotEngine.computePivot(new RelationalTable(["a","b","v"],rows),
+      {rowFields:["a"],columnFields:["b"],values:[{column:"v",aggregation:"SUM"}],showGrandTotals:false});
+    assertEqual(grid.get(1,1),1024);
+    assertEqual(conversions,1024);
+    console.log("Pivot row-key coercions: "+conversions+" for 1024 rows (former two-pass loop: 2048)");
+  });
+});

@@ -1,0 +1,5 @@
+# Composite tuple identity
+
+Grouping and pivoting retain the existing per-component string coercion, including their existing missing-value defaults. A separator-joined tuple can alias different component sequences. The length-prefixed encoding stores the UTF-16 length followed by a colon and exactly that many code units; repeated decoding uniquely recovers the component sequence, including delimiters and empty strings. This is not a change to scalar comparison rules.
+
+Pivot group discovery and cell accumulation share one scan and the same encoded keys. First appearance still defines display order. Each row and column key is coerced once per input record; the former two-pass loop coerced each twice. The native 1,024-row controlled key counts 1,024 conversions, compared with 2,048 calls in the previous loop. Group aggregation also deduplicates aggregate columns once, rather than building a set on every row. The literal group oracle compares components directly across 324 delimiter, colon and Unicode cases. These are bounded operation counts, not a universal timing or allocation claim.

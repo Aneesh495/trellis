@@ -3,6 +3,7 @@
  */
 
 import { RelationalTable, TableRow } from "./table.js";
+import { tupleKey } from "./tuple_key.js";
 import { coerceToNumber } from "@trellis/core";
 
 export type AggregationType = "SUM" | "COUNT" | "AVERAGE" | "MIN" | "MAX";
@@ -27,11 +28,11 @@ export function groupBy(
   aggregates: AggregateSpec[]
 ): RelationalTable {
   const groups = new Map<string, GroupAccumulator>();
+  const aggregateColumns = [...new Set(aggregates.map(agg => agg.column))];
 
   for (const row of table.rows) {
     // Generate composite group hash key
-    const keyParts = groupKeys.map((k) => String(row[k] ?? ""));
-    const groupHash = keyParts.join("||");
+    const groupHash = tupleKey(groupKeys.map(k => row[k] ?? ""));
 
     let acc = groups.get(groupHash);
     if (!acc) {
@@ -51,22 +52,18 @@ export function groupBy(
 
     acc.count++;
 
-    const seenCols = new Set<string>();
-    for (const agg of aggregates) {
-      if (seenCols.has(agg.column)) continue;
-      seenCols.add(agg.column);
-
-      const rawVal = row[agg.column];
+    for (const column of aggregateColumns) {
+      const rawVal = row[column];
       if (rawVal !== null && rawVal !== undefined && rawVal !== "") {
         const numVal = coerceToNumber(rawVal);
         // SUM and AVERAGE
-        acc.sums.set(agg.column, (acc.sums.get(agg.column) || 0) + numVal);
+        acc.sums.set(column, (acc.sums.get(column) || 0) + numVal);
         // MIN
-        const curMin = acc.mins.get(agg.column) ?? Infinity;
-        if (numVal < curMin) acc.mins.set(agg.column, numVal);
+        const curMin = acc.mins.get(column) ?? Infinity;
+        if (numVal < curMin) acc.mins.set(column, numVal);
         // MAX
-        const curMax = acc.maxs.get(agg.column) ?? -Infinity;
-        if (numVal > curMax) acc.maxs.set(agg.column, numVal);
+        const curMax = acc.maxs.get(column) ?? -Infinity;
+        if (numVal > curMax) acc.maxs.set(column, numVal);
       }
     }
   }
