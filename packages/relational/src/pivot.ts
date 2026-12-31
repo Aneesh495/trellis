@@ -3,6 +3,7 @@
  */
 
 import { RelationalTable } from "./table.js";
+import { tupleKey } from "./tuple_key.js";
 import { AggregationType } from "./groupby.js";
 import { PrimitiveValue, TMatrix, coerceToNumber } from "@trellis/core";
 
@@ -31,27 +32,17 @@ export class PivotEngine {
     // 2. Identify unique distinct column groups
     const colGroupMap = new Map<string, PrimitiveValue[]>();
 
-    for (const row of table.rows) {
-      // Row key
-      const rVals = config.rowFields.map((f) => row[f] ?? "Total");
-      const rKey = rVals.join("||");
-      if (!rowGroupMap.has(rKey)) rowGroupMap.set(rKey, rVals);
-
-      // Col key
-      const cVals = config.columnFields.map((f) => row[f] ?? "Total");
-      const cKey = cVals.join("||");
-      if (!colGroupMap.has(cKey)) colGroupMap.set(cKey, cVals);
-    }
-
-    const rowGroups = Array.from(rowGroupMap.entries());
-    const colGroups = Array.from(colGroupMap.entries());
-
-    // 3. Accumulator matrix: rowKey -> colKey -> valueIndex -> accumulator
+    // Discover groups and accumulate their cells in one scan. Reuse each
+    // tuple identity for both tasks rather than coercing its values twice.
     const cellData = new Map<string, Map<string, { sum: number; count: number; min: number; max: number }[]>>();
 
     for (const row of table.rows) {
-      const rKey = config.rowFields.map((f) => row[f] ?? "Total").join("||");
-      const cKey = config.columnFields.map((f) => row[f] ?? "Total").join("||");
+      const rVals = config.rowFields.map(f => row[f] ?? "Total");
+      const cVals = config.columnFields.map(f => row[f] ?? "Total");
+      const rKey = tupleKey(rVals);
+      const cKey = tupleKey(cVals);
+      if (!rowGroupMap.has(rKey)) rowGroupMap.set(rKey,rVals);
+      if (!colGroupMap.has(cKey)) colGroupMap.set(cKey,cVals);
 
       let rowMap = cellData.get(rKey);
       if (!rowMap) {
@@ -79,7 +70,10 @@ export class PivotEngine {
       }
     }
 
-    // 4. Construct 2D Output Grid
+    const rowGroups = Array.from(rowGroupMap.entries());
+    const colGroups = Array.from(colGroupMap.entries());
+
+    // Construct 2D Output Grid
     const outputGrid: PrimitiveValue[][] = [];
 
     // Header row 1: Row field labels + Column group labels
