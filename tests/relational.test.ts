@@ -251,3 +251,36 @@ describe("Relational: tuple grouping scan oracle", () => {
     console.log("Pivot row-key coercions: "+conversions+" for 1024 rows (former two-pass loop: 2048)");
   });
 });
+
+describe("Relational: pivot marginal aggregation", () => {
+  it("reduces raw observations rather than summing displayed averages and extrema", () => {
+    const rows = [
+      { r:"A", c:"X", v:2 }, { r:"A", c:"X", v:4 },
+      { r:"A", c:"Y", v:20 }, { r:"A", c:"Y", v:null },
+      { r:"B", c:"X", v:-7 }, { r:"B", c:"Y", v:8 },
+      { r:"B", c:"Y", v:10 }, { r:"B", c:"Y", v:12 },
+      { r:"C", c:"Z", v:null }, { r:"C", c:"X", v:null }
+    ];
+    const aggregations = ["SUM","COUNT","AVERAGE","MIN","MAX"] as const;
+    const values = aggregations.map(aggregation => ({column:"v", aggregation}));
+    const table = new RelationalTable(["r","c","v"],rows);
+    const grid = PivotEngine.computePivot(table,{rowFields:["r"],columnFields:["c"],values}).toArray();
+    // Independent direct raw-row filter and reduction, not a reduction of pivot outputs.
+    const direct = (r:string|null,c:string|null,margin:boolean) => {
+      const data = rows.filter(x=>(r===null || x.r===r) && (c===null || x.c===c))
+        .flatMap(x=>x.v===null?[]:[x.v]);
+      if (!data.length) return margin?[0,0,null,null,null]:[null,null,null,null,null];
+      const sum = data.reduce((a,b)=>a+b,0);
+      return [sum,data.length,sum/data.length,Math.min(...data),Math.max(...data)];
+    };
+    const expected = ["A","B","C"].map(r=>[r,...["X","Y","Z"].flatMap(c=>direct(r,c,false)),...direct(r,null,true)]);
+    expected.push(["Grand Total",...["X","Y","Z"].flatMap(c=>direct(null,c,true)),...direct(null,null,true)]);
+    assertDeepEqual(grid.slice(1),expected);
+  });
+  it("retains empty additive totals and unobserved non-additive totals", () => {
+    const values = (["SUM","COUNT","AVERAGE","MIN","MAX"] as const).map(aggregation=>({column:"v",aggregation}));
+    const grid = PivotEngine.computePivot(new RelationalTable(["r","c","v"],[]),
+      {rowFields:["r"],columnFields:["c"],values}).toArray();
+    assertDeepEqual(grid.slice(1),[["Grand Total",0,0,null,null,null]]);
+  });
+});
