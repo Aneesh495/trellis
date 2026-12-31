@@ -205,3 +205,21 @@ describe("Relational: Circular moving average", () => {
     }
   });
 });
+
+
+describe("Relational: composite tuple identity", () => {
+  it("does not merge distinct tuples that share a delimiter encoding", () => {
+    const rows = [{ a:"a||b", b:"c", v:7 }, { a:"a", b:"b||c", v:11 }, { a:"a||b", b:"c", v:13 }];
+    const table = new RelationalTable(["a","b","v"],rows);
+    const grouped = groupBy(table,["a","b"],[{column:"v",as:"sum",type:"SUM"}]);
+    assertDeepEqual(grouped.rows,[{a:"a||b",b:"c",sum:20},{a:"a",b:"b||c",sum:11}]);
+  });
+  it("keeps row and column tuple identities distinct in a pivot", () => {
+    const rows = [{ a:"a||b", b:"c", x:"x||y", y:"z", v:7 },
+      { a:"a", b:"b||c", x:"x", y:"y||z", v:11 }];
+    const table = new RelationalTable(["a","b","x","y","v"],rows);
+    const grid = PivotEngine.computePivot(table,{rowFields:["a","b"],columnFields:["x","y"],
+      values:[{column:"v",aggregation:"SUM",label:"v"}],showGrandTotals:false}).toArray();
+    assertDeepEqual(grid.slice(1),[["a||b","c",7,null],["a","b||c",null,11]]);
+  });
+});
